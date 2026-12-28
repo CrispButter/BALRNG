@@ -140,6 +140,23 @@
       touch-action: pan-y;
       -webkit-overflow-scrolling: touch;
     }
+
+    /* Custom on-screen keypad / keyboard */
+    .kb-key {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      border-radius: 10px;
+      background: rgba(63, 63, 70, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #fafafa;
+      font-weight: 600;
+      touch-action: manipulation;
+    }
+    .kb-key:active { background: rgba(113, 113, 122, 0.95); }
+    .kb-key.kb-alt { background: rgba(39, 39, 42, 0.95); font-weight: 800; }
+    .kb-target { border-color: rgba(255, 255, 255, 0.55) !important; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14); }
   </style>
 </head>
 <body class="bg-[#060608] text-zinc-100 overflow-hidden select-none">
@@ -211,7 +228,9 @@
         <div id="adminPasscodeView" class="flex-1 min-w-0 flex items-center gap-2 h-8">
           <input id="adminPasscodeInput"
                  type="password"
-                 inputmode="numeric"
+                 inputmode="none"
+                 readonly
+                 autocomplete="off"
                  maxlength="12"
                  placeholder="Passcode"
                  class="w-36 sm:w-48 px-3 py-1.5 rounded-xl bg-zinc-900 border border-white/15 text-xs font-bold tracking-widest text-white placeholder-zinc-500 focus:outline-none focus:border-white/40" />
@@ -223,15 +242,17 @@
         </div>
 
         <!-- Unlocked Controls: Multiplier | Rarity Scroll | Searchable Song Scroll | Roll All -->
-        <div id="adminControlsView" class="hidden flex-1 min-w-0 flex items-stretch gap-1.5 sm:gap-2">
+        <div id="adminControlsView" class="hidden flex-1 min-w-0">
+        <div class="flex items-stretch gap-1.5 sm:gap-2">
 
           <!-- 1. Custom Rarity Multiplier Input + Roll All Button -->
           <div class="shrink-0 w-[82px] sm:w-[98px] flex flex-col justify-between gap-1.5">
             <div class="flex items-center bg-zinc-900 border border-white/15 rounded-xl px-2 py-1">
               <input id="adminMultiplierInput"
-                     type="number"
-                     min="0.1"
-                     step="any"
+                     type="text"
+                     inputmode="none"
+                     readonly
+                     autocomplete="off"
                      value="1"
                      aria-label="Rarity Multiplier"
                      class="w-full bg-transparent text-xs font-extrabold text-amber-300 focus:outline-none" />
@@ -252,6 +273,9 @@
           <div class="flex-1 min-w-0 flex flex-col justify-between gap-1 h-[68px]">
             <input id="adminSongSearchInput"
                    type="text"
+                   inputmode="none"
+                   readonly
+                   autocomplete="off"
                    placeholder="Search song..."
                    class="w-full px-2.5 py-1 rounded-lg bg-zinc-900 border border-white/15 text-[11px] font-semibold text-white placeholder-zinc-500 focus:outline-none focus:border-white/40" />
             <div id="adminSongList"
@@ -259,6 +283,11 @@
             </div>
           </div>
 
+        </div>
+        <button id="adminInstaBtn" type="button"
+                class="mt-1.5 w-full px-1.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-[11px] font-extrabold tracking-tight text-zinc-200 transition active:scale-95 text-center">
+          Instaroll: Off
+        </button>
         </div>
 
         <!-- Close Button (Pinned on the right side; only way to close this bar) -->
@@ -269,8 +298,9 @@
       </div>
     </div>
 
-    <!-- Visible 1x1x1 Pixel YouTube SFX Players -->
-    <div id="ytSfxContainer" class="yt-micro-mount"></div>
+    <!-- Visible 1x1x1 Pixel YouTube SFX + Song Players (always mounted so they preload) -->
+    <div id="ytSfxContainer" class="yt-micro-mount" style="width: 8px; display: flex;"></div>
+    <div id="ytSongContainer" class="yt-micro-mount" style="width: 4px; display: flex; right: 12px;"></div>
 
     <!-- Full-Screen Bespoke Rare Cutscene Canvas Overlay (Cracked, Alpha, BALR) -->
     <div id="cutsceneOverlay" class="fixed inset-0 z-50 hidden pointer-events-none bg-transparent">
@@ -345,9 +375,6 @@
               <!-- Specular Glare Overlay -->
               <div class="specular-glare absolute inset-0 rounded-[28px] z-20"></div>
 
-              <!-- Visible 1x1x1 Pixel YouTube Song Player Inside Card -->
-              <div id="cardYtPlayerMount" class="yt-micro-mount"></div>
-
               <!-- Top Row: Minimal Rarity Pill -->
               <div class="relative z-10 flex items-center justify-between">
                 <span id="cardRarityPill" class="px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border backdrop-blur-md">
@@ -369,6 +396,10 @@
                     <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
                   </svg>
                 </button>
+                <div id="cardLoadingSpinner" role="status" aria-label="Loading song"
+                     class="hidden w-20 h-20 rounded-full bg-black/55 border border-white/25 backdrop-blur-md flex items-center justify-center shadow-2xl">
+                  <div class="w-9 h-9 rounded-full border-[3px] border-white/20 border-t-white animate-spin"></div>
+                </div>
               </div>
 
               <!-- Bottom Song Title -->
@@ -382,15 +413,17 @@
 
         </div>
 
-        <!-- Bottom Ergonomic Thumb Reroll Space -->
+        <!-- Bottom faded reroll hint (the whole screen rerolls, except the card) -->
         <div class="w-full flex flex-col items-center z-10">
           <div id="rerollThumbSpace"
-               class="hidden w-full max-w-[380px] h-20 rounded-3xl bg-white/[0.04] hover:bg-white/[0.08] active:bg-white/[0.12] border border-white/[0.06] flex items-center justify-center cursor-pointer transition-all duration-200">
+               class="hidden self-stretch -mx-4 -mb-5 h-[100px] bg-gradient-to-t from-white/[0.08] via-white/[0.03] to-transparent flex items-center justify-center cursor-pointer">
             <span class="text-xs font-semibold uppercase tracking-[0.22em] text-zinc-400">
-              Tap here to reroll
+              Tap anywhere to reroll
             </span>
           </div>
         </div>
+
+        <div class="pointer-events-none absolute bottom-1 left-0 right-0 text-center text-[8px] text-white/[0.13] z-10">copyright BALRNG2026-inf credit Micah Yeung, Anthropic, Google</div>
       </section>
 
       <!-- =============================================================== -->
@@ -414,11 +447,24 @@
           </div>
         </div>
 
-        <!-- Visible 1x1x1 Pixel YouTube Preview Player for Log Songs -->
-        <div id="logYtPreviewMount" class="yt-micro-mount"></div>
+        <div class="pointer-events-none absolute bottom-1 left-0 right-0 text-center text-[8px] text-white/[0.13]">copyright BALRNG2026-inf credit Micah Yeung, Anthropic, Google</div>
 
       </section>
     </div>
+  </div>
+
+  <!-- Custom Keypad / Keyboard (replaces the phone keyboard) -->
+  <div id="kbSheet"
+       class="fixed bottom-0 left-0 right-0 z-[80] hidden bg-zinc-950/95 border-t border-white/15 backdrop-blur-xl shadow-2xl flex flex-col"
+       style="height: min(336px, 62vh);">
+    <div class="shrink-0 h-11 flex items-center justify-between px-3 max-w-xl w-full mx-auto">
+      <span id="kbTitle" class="text-[11px] font-black uppercase tracking-[0.2em] text-zinc-500"></span>
+      <button id="kbCloseBtn" type="button" aria-label="Close Keyboard"
+              class="w-8 h-8 rounded-xl bg-zinc-900 border border-white/15 flex items-center justify-center text-zinc-300 text-sm font-black active:scale-90">
+        ✕
+      </button>
+    </div>
+    <div id="kbKeys" class="flex-1 min-h-0 flex flex-col gap-[10px] px-1.5 pt-1 pb-8 max-w-xl w-full mx-auto"></div>
   </div>
 
   <script>
@@ -716,6 +762,52 @@
         osc.stop(now + duration + 0.02);
       }
 
+      /** Device delay between asking for a sound and hearing it */
+      latencyMs() {
+        if (this.muted || !this.ctx) return 0;
+        return Math.min(150, (this.ctx.outputLatency || this.ctx.baseLatency || 0) * 1000);
+      }
+
+      /** Loud bass drop with upper harmonics so phone speakers can actually play it */
+      playBassDrop() {
+        if (this.muted) return;
+        this.init();
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const dur = 2.8;
+
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -10;
+        limiter.ratio.value = 12;
+        limiter.connect(ctx.destination);
+
+        const drive = ctx.createWaveShaper();
+        const curve = new Float32Array(1024);
+        for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(((i / 511.5) - 1) * 4);
+        drive.curve = curve;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.9, now);
+        gain.gain.setValueAtTime(0.9, now + dur * 0.55);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        drive.connect(gain);
+        gain.connect(limiter);
+
+        [['sine', 1, 0.9], ['triangle', 2, 0.45], ['sawtooth', 1, 0.25]].forEach(([type, mult, level]) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(190 * mult, now);
+          osc.frequency.exponentialRampToValueAtTime(48 * mult, now + 0.9);
+          osc.frequency.exponentialRampToValueAtTime(36 * mult, now + dur);
+          g.gain.value = level;
+          osc.connect(g);
+          g.connect(drive);
+          osc.start(now);
+          osc.stop(now + dur + 0.05);
+        });
+      }
+
       playClimaxExplosion(intensity = 1.0) {
         if (this.muted) return;
         this.init();
@@ -787,6 +879,13 @@
       firstScript.parentNode.insertBefore(tag, firstScript);
     })();
 
+    window.addEventListener('online', () => {
+      if (window.YT && window.YT.Player) return;
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
+    });
+
     const YT_ERROR_LABELS = {
       2: 'Invalid video parameter',
       5: 'HTML5 player error',
@@ -813,37 +912,318 @@
       }, 6500);
     }
 
+    /**
+     * One persistent hidden YouTube player that can be preloaded and then
+     * started instantly. A preload buffers the video muted, pauses it and
+     * rewinds it to the start point, so nothing ever has to jump after the
+     * sound is already audible (that was the "split second then restart" bug).
+     *
+     * modes: idle -> queued -> warming -> ready -> starting -> live -> paused
+     */
+    class YTSlot {
+      constructor(manager, priority, label) {
+        this.manager = manager;
+        this.priority = priority;
+        this.label = label;
+        this.player = null;
+        this.ready = false;
+        this.unlocked = false;
+        this.videoId = '';
+        this.start = 0;
+        this.volume = 100;
+        this.mode = 'idle';
+        this.modeAt = 0;
+        this.requestedAt = 0;
+        this.bufferedAt = 0;
+        this.wantPlay = false;
+        this.buffering = false;
+        this.coldStart = false;
+        this.retries = 0;
+        this.onLive = null;
+        this.onEnded = null;
+      }
+
+      _do(fn) {
+        if (!this.ready || !this.player) return undefined;
+        try { return fn(this.player); } catch (e) { return undefined; }
+      }
+
+      _setMode(mode) {
+        this.mode = mode;
+        this.modeAt = Date.now();
+      }
+
+      _applyAudio() {
+        this._do((p) => {
+          if (this.manager.muted) {
+            p.mute();
+          } else {
+            p.unMute();
+            p.setVolume(this.volume);
+          }
+        });
+      }
+
+      _loadNow() {
+        this._do((p) => p.loadVideoById({ videoId: this.videoId, startSeconds: this.start }));
+      }
+
+      load(videoId, start) {
+        if (this.videoId === videoId && this.start === start && ['queued', 'warming', 'ready'].includes(this.mode)) return;
+        this.manager.warmer.remove(this);
+        this.videoId = videoId;
+        this.start = start;
+        this.wantPlay = false;
+        this.buffering = false;
+        this.retries = 0;
+        this._setMode('queued');
+        this.manager.warmer.add(this);
+      }
+
+      beginWarm() {
+        this._setMode('warming');
+        this._do((p) => p.mute());
+        this._loadNow();
+      }
+
+      play(volume = 100) {
+        this.volume = volume;
+        this.wantPlay = true;
+        this.retries = 0;
+        this.requestedAt = Date.now();
+
+        // Already buffering silently: it starts the moment it is ready
+        if (this.mode === 'warming') {
+          const state = this._do((p) => p.getPlayerState());
+          // (unless the phone refused to preload it: then fall through and load normally)
+          if (!((state === -1 || state === 5) && Date.now() - this.modeAt > 2500)) {
+            this.modeAt = Date.now();
+            return;
+          }
+          this.manager.warmer.done(this);
+        }
+        if (this.mode === 'ready' || this.mode === 'paused') {
+          this.coldStart = false;
+          this._setMode('starting');
+          this._applyAudio();
+          this._do((p) => p.playVideo());
+          return;
+        }
+        if (this.mode === 'live' || this.mode === 'starting') {
+          this._do((p) => p.playVideo());
+          return;
+        }
+        // Not preloaded (idle, queued or errored): load right now
+        this.manager.warmer.remove(this);
+        this.coldStart = true;
+        this._setMode('starting');
+        this._applyAudio();
+        this._loadNow();
+        this._do((p) => p.playVideo());
+      }
+
+      pause() {
+        this.wantPlay = false;
+        if (this.mode === 'live' || this.mode === 'starting') {
+          this._do((p) => p.pauseVideo());
+          this._setMode('paused');
+        }
+      }
+
+      /** Stop, but keep the video buffered and parked at its start point */
+      rewind() {
+        this.wantPlay = false;
+        this.buffering = false;
+        const buffered = this.mode === 'live' || this.mode === 'paused' || (this.mode === 'starting' && !this.coldStart);
+        if (buffered) {
+          this._do((p) => {
+            p.pauseVideo();
+            p.seekTo(this.start, true);
+          });
+          this._setMode('ready');
+        } else if (this.mode === 'starting') {
+          this._do((p) => p.stopVideo());
+          this._setMode('idle');
+          this.load(this.videoId, this.start);
+        }
+      }
+
+      halt() {
+        this.wantPlay = false;
+        this.manager.warmer.remove(this);
+        this._do((p) => p.stopVideo());
+        this._setMode('idle');
+      }
+
+      handleState(state) {
+        const S = window.YT.PlayerState;
+
+        if (state === S.PLAYING) {
+          this.buffering = false;
+          if (this.mode === 'warming') {
+            this.manager.warmer.done(this);
+            this._do((p) => {
+              p.pauseVideo();
+              p.seekTo(this.start, true);
+            });
+            if (this.wantPlay) {
+              this.coldStart = false;
+              this._setMode('starting');
+              this._applyAudio();
+              this._do((p) => p.playVideo());
+            } else {
+              this._setMode('ready');
+            }
+          } else if (!this.wantPlay) {
+            this._do((p) => p.pauseVideo());
+          } else if (this.mode !== 'live') {
+            // Some phones ignore startSeconds on a cold load: fix it while silent
+            if (this.coldStart && this.start > 0) {
+              this._do((p) => {
+                if (p.getCurrentTime() < this.start - 1.5) {
+                  p.mute();
+                  p.seekTo(this.start, true);
+                  this._applyAudio();
+                }
+              });
+            }
+            this._setMode('live');
+            if (this.onLive) this.onLive();
+          }
+        } else if (state === S.BUFFERING) {
+          this.buffering = true;
+          this.bufferedAt = Date.now();
+        } else if (state === S.PAUSED) {
+          // Only treat a pause as real (browser blocked / interrupted) if it sticks
+          if (this.wantPlay) {
+            setTimeout(() => {
+              const stuck = this._do((p) => p.getPlayerState() === S.PAUSED);
+              if (stuck && this.wantPlay && (this.mode === 'live' || this.mode === 'starting')) {
+                this.wantPlay = false;
+                this._setMode('paused');
+              }
+            }, 900);
+          }
+        } else if (state === S.ENDED) {
+          this.buffering = false;
+          if (this.onEnded) this.onEnded();
+        }
+      }
+
+      handleError(code) {
+        this.manager.warmer.done(this);
+        if (this.wantPlay) showYouTubeErrorToast(code, this.label);
+        this.wantPlay = false;
+        this._setMode('error');
+      }
+
+      /** Watchdog for weak wifi: retry anything that never started */
+      tick(now) {
+        if (!this.ready || now - this.modeAt < 8000) return;
+        const state = this._do((p) => p.getPlayerState());
+        const notStarted = state === -1 || state === 5;
+
+        if (this.mode === 'warming') {
+          this.manager.warmer.done(this);
+          if (!notStarted || navigator.onLine === false) return;
+          if (this.retries < 2) {
+            this.retries++;
+            this.modeAt = now;
+            this._loadNow();
+          } else {
+            this._setMode('idle');
+            if (this.wantPlay) this.play(this.volume);
+          }
+        } else if (this.mode === 'starting' && this.wantPlay && notStarted) {
+          if (navigator.onLine === false) return;
+          if (this.retries < 3) {
+            this.retries++;
+            this.modeAt = now;
+            this._loadNow();
+            this._do((p) => p.playVideo());
+          } else {
+            // Give the player a tappable play button instead of spinning forever
+            this.wantPlay = false;
+            this._setMode('paused');
+          }
+        }
+      }
+    }
+
     class YouTubeAudioManager {
       constructor() {
         this.muted = false;
-        this.mobileGestureUnlocked = false;
         this.sfxTimers = [];
         this.songLoopMonitor = null;
         this.fadeIntervals = new Map();
 
-        this.sfxPlayerA = null;
-        this.sfxPlayerB = null;
-        this.cardSongPlayer = null;
-        this.logPreviewPlayer = null;
+        // Preload only a few videos at a time so weak wifi isn't swamped
+        const warmer = {
+          pending: [],
+          active: new Set(),
+          add: (slot) => {
+            if (!warmer.pending.includes(slot)) warmer.pending.push(slot);
+            warmer.pump();
+          },
+          remove: (slot) => {
+            warmer.pending = warmer.pending.filter((s) => s !== slot);
+            if (warmer.active.delete(slot)) warmer.pump();
+          },
+          done: (slot) => {
+            if (warmer.active.delete(slot)) warmer.pump();
+          },
+          pump: () => {
+            while (warmer.active.size < 3) {
+              const next = warmer.pending
+                .filter((s) => s.ready)
+                .sort((a, b) => b.priority - a.priority)[0];
+              if (!next) return;
+              warmer.pending = warmer.pending.filter((s) => s !== next);
+              warmer.active.add(next);
+              next.beginWarm();
+            }
+          }
+        };
+        this.warmer = warmer;
 
-        this.sfxALabel = 'SFX';
-        this.sfxBLabel = 'SFX';
-        this.cardLabel = 'Song';
-        this.logLabel = 'Log Preview';
+        // One dedicated player per meme SFX (choir twice, so it can be layered louder)
+        const SFX_SETUP = {
+          fahh: ['fahh', 1.0, 'SFX: Fahh'],
+          almost: ['almostalmost', 7.0, 'SFX: Almost Almost'],
+          vineBoom: ['vineBoom', 0.5, 'SFX: Vine Boom'],
+          explosion: ['explosion', 0.0, 'SFX: Explosion'],
+          choir: ['choir', 1.2, 'SFX: Choir'],
+          choirLayer: ['choir', 1.2, 'SFX: Choir'],
+          bassDrop: ['bassDrop', 0.0, 'SFX: Bass Drop'],
+          waitWait: ['waitWaitWait', 0.0, 'SFX: Wait Wait Wait']
+        };
+        this.sfx = {};
+        Object.entries(SFX_SETUP).forEach(([key, [urlKey, start, label]]) => {
+          const slot = new YTSlot(this, 1, label);
+          slot.load(extractYouTubeVideoId(SFX_URLS[urlKey]), start);
+          this.sfx[key] = slot;
+        });
 
-        // Desired playback targets so mobile onStateChange(PLAYING) always enforces exact volume & seek
-        this.playerTargets = new WeakMap();
+        // Current song + the next two predetermined songs
+        this.songSlots = [0, 1, 2].map(() => new YTSlot(this, 2, 'Song'));
+        this.logSlot = new YTSlot(this, 3, 'Log Preview');
+        this.cardSlot = null;
 
         this.isCardSongPlaying = false;
         this.wasCardPlayingBeforeLogPreview = false;
         this.currentSong = null;
-        this.dropUnlocked = false;
         this.playStartEpoch = 0;
         this.isFadingLoop = false;
 
         this.activeLogPreviewId = null;
+        this.onCardState = null;
 
         onYtReady(() => this._initPersistentPlayers());
+        setInterval(() => this._tick(), 150);
+      }
+
+      _allSlots() {
+        return [...Object.values(this.sfx), ...this.songSlots, this.logSlot];
       }
 
       _getOriginPlayerVars() {
@@ -883,152 +1263,69 @@
         } catch (e) {}
       }
 
-      _createBoundPlayer(containerEl, iframeId, initialUrl, getLabelFn, extraEvents = {}) {
-        containerEl.innerHTML = '';
-        createConfiguredYouTubeIframe(containerEl, iframeId, initialUrl);
+      _createBoundPlayer(containerEl, iframeId, slot, initialUrl) {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'width:1px;height:1px;overflow:hidden;flex:none;';
+        containerEl.appendChild(wrap);
+        createConfiguredYouTubeIframe(wrap, iframeId, initialUrl);
 
-        const player = new YT.Player(iframeId, {
+        slot.player = new YT.Player(iframeId, {
           playerVars: this._getOriginPlayerVars(),
           events: {
             onReady: (e) => {
               this._enforceIframePolicy(e.target);
-              if (extraEvents.onReady) extraEvents.onReady(e);
-            },
-            onStateChange: (e) => {
-              // On mobile, enforce target volume & timestamp the instant playback starts
-              if (e.data === YT.PlayerState.PLAYING) {
-                const target = this.playerTargets.get(e.target);
-                if (target) {
-                  try {
-                    if (this.muted) {
-                      e.target.mute();
-                    } else {
-                      e.target.unMute();
-                      e.target.setVolume(target.volume);
-                    }
-                    if (target.needsInitialSeek && typeof target.startSec === 'number') {
-                      target.needsInitialSeek = false;
-                      e.target.seekTo(target.startSec, true);
-                    }
-                  } catch (err) {}
-                }
+              slot.ready = true;
+              slot.modeAt = Date.now();
+              if (slot.mode === 'starting' && slot.wantPlay) {
+                slot._applyAudio();
+                slot._loadNow();
               }
-              if (extraEvents.onStateChange) extraEvents.onStateChange(e);
+              this.warmer.pump();
             },
-            onError: (e) => {
-              showYouTubeErrorToast(e.data, getLabelFn());
-              if (extraEvents.onError) extraEvents.onError(e);
-            }
+            onStateChange: (e) => slot.handleState(e.data),
+            onError: (e) => slot.handleError(e.data)
           }
         });
-
-        return player;
       }
 
       _initPersistentPlayers() {
         const sfxContainer = document.getElementById('ytSfxContainer');
-        if (sfxContainer) {
-          const wrapA = document.createElement('div');
-          const wrapB = document.createElement('div');
-          sfxContainer.innerHTML = '';
-          sfxContainer.appendChild(wrapA);
-          sfxContainer.appendChild(wrapB);
+        const songContainer = document.getElementById('ytSongContainer');
 
-          this.sfxPlayerA = this._createBoundPlayer(
-            wrapA,
-            'ytSfxIframeA',
-            SFX_URLS.vineBoom,
-            () => this.sfxALabel
-          );
-
-          this.sfxPlayerB = this._createBoundPlayer(
-            wrapB,
-            'ytSfxIframeB',
-            SFX_URLS.choir,
-            () => this.sfxBLabel
-          );
-        }
-
-        const cardMount = document.getElementById('cardYtPlayerMount');
-        if (cardMount) {
-          this.cardSongPlayer = this._createBoundPlayer(
-            cardMount,
-            'ytCardIframe',
-            RARITIES[4].songs[0].url,
-            () => this.cardLabel,
-            {
-              onStateChange: (e) => {
-                if (e.data === YT.PlayerState.ENDED && this.dropUnlocked && !this.isFadingLoop) {
-                  this._loopSongFromBeginning();
-                }
-              }
-            }
-          );
-        }
-
-        const logMount = document.getElementById('logYtPreviewMount');
-        if (logMount) {
-          this.logPreviewPlayer = this._createBoundPlayer(
-            logMount,
-            'ytLogIframe',
-            RARITIES[0].songs[0].url,
-            () => this.logLabel,
-            {
-              onStateChange: (e) => {
-                if (e.data === YT.PlayerState.ENDED && this.activeLogPreviewId) {
-                  try {
-                    e.target.seekTo(0, true);
-                    e.target.playVideo();
-                  } catch (err) {}
-                }
-              }
-            }
-          );
-        }
+        this.songSlots.forEach((slot, i) => {
+          this._createBoundPlayer(songContainer, `ytCardIframe${i}`, slot, RARITIES[4].songs[0].url);
+        });
+        this._createBoundPlayer(songContainer, 'ytLogIframe', this.logSlot, RARITIES[0].songs[0].url);
+        Object.entries(this.sfx).forEach(([key, slot]) => {
+          this._createBoundPlayer(sfxContainer, `ytSfx_${key}`, slot, `https://youtu.be/${slot.videoId}`);
+        });
       }
 
       /**
-       * Synchronously primes all persistent YT.Players inside the user's very first tap
-       * so mobile Safari/Chrome grants autoplay & unmuted audio permission without needing
-       * manual mute/unmute or pause/unpause toggles.
+       * Synchronously primes all persistent YT.Players inside the user's tap
+       * so mobile Safari/Chrome grants autoplay & unmuted audio permission.
+       * Players that are still silently preloading are left alone.
        */
       unlockOnUserGesture() {
-        if (this.mobileGestureUnlocked) return;
-        const players = [this.sfxPlayerA, this.sfxPlayerB, this.cardSongPlayer, this.logPreviewPlayer];
-        let unlockedAny = false;
-
-        players.forEach((p) => {
-          if (p && typeof p.playVideo === 'function' && typeof p.pauseVideo === 'function') {
-            try {
-              p.mute();
-              p.playVideo();
-              p.pauseVideo();
-              if (!this.muted) p.unMute();
-              unlockedAny = true;
-            } catch (e) {}
-          }
+        this._allSlots().forEach((slot) => {
+          if (slot.unlocked || !slot.ready || slot.wantPlay) return;
+          if (slot.mode !== 'ready' && slot.mode !== 'idle') return;
+          slot._do((p) => {
+            p.mute();
+            p.playVideo();
+            p.pauseVideo();
+            if (!this.muted) p.unMute();
+            slot.unlocked = true;
+          });
         });
-
-        if (unlockedAny) {
-          this.mobileGestureUnlocked = true;
-        }
       }
 
       setMuted(mute) {
         this.muted = mute;
         tactileAudio.setMuted(mute);
-        [this.sfxPlayerA, this.sfxPlayerB, this.cardSongPlayer, this.logPreviewPlayer].forEach((p) => {
-          if (p && typeof p.mute === 'function') {
-            try {
-              if (mute) {
-                p.mute();
-              } else {
-                p.unMute();
-                const target = this.playerTargets.get(p);
-                p.setVolume(target ? target.volume : 100);
-              }
-            } catch (e) {}
-          }
+        this._allSlots().forEach((slot) => {
+          if (slot.wantPlay && slot.mode !== 'warming') slot._applyAudio();
+          else if (mute) slot._do((p) => p.mute());
         });
       }
 
@@ -1039,29 +1336,26 @@
 
       stopAllSfx() {
         this.clearSfxTimers();
-        [this.sfxPlayerA, this.sfxPlayerB].forEach((p) => {
-          if (p && typeof p.stopVideo === 'function') {
-            try {
-              this.playerTargets.delete(p);
-              p.stopVideo();
-            } catch (e) {}
-          }
+        Object.values(this.sfx).forEach((slot) => {
+          slot.onLive = null;
+          this._clearPlayerFade(slot);
+          slot.rewind();
         });
       }
 
-      _clearPlayerFade(player) {
-        if (this.fadeIntervals.has(player)) {
-          clearInterval(this.fadeIntervals.get(player));
-          this.fadeIntervals.delete(player);
+      _clearPlayerFade(slot) {
+        if (this.fadeIntervals.has(slot)) {
+          clearInterval(this.fadeIntervals.get(slot));
+          this.fadeIntervals.delete(slot);
         }
       }
 
-      _fadeYouTubeVolume(player, fromVol, toVol, durationMs, onDone) {
-        if (!player || typeof player.setVolume !== 'function') {
+      _fadeYouTubeVolume(slot, fromVol, toVol, durationMs, onDone) {
+        if (!slot) {
           if (onDone) onDone();
           return;
         }
-        this._clearPlayerFade(player);
+        this._clearPlayerFade(slot);
 
         const steps = 16;
         const stepMs = Math.max(25, durationMs / steps);
@@ -1070,230 +1364,171 @@
         const iv = setInterval(() => {
           step++;
           const ratio = Math.min(1, step / steps);
-          const vol = Math.round(fromVol + (toVol - fromVol) * ratio);
-          this.playerTargets.set(player, { volume: vol, needsInitialSeek: false });
-          try {
-            if (!this.muted) {
-              player.unMute();
-              player.setVolume(vol);
-            }
-          } catch (e) {}
+          slot.volume = Math.round(fromVol + (toVol - fromVol) * ratio);
+          slot._applyAudio();
 
           if (step >= steps) {
-            this._clearPlayerFade(player);
+            this._clearPlayerFade(slot);
             if (onDone) onDone();
           }
         }, stepMs);
 
-        this.fadeIntervals.set(player, iv);
+        this.fadeIntervals.set(slot, iv);
       }
 
-      _playSfxClip(player, sfxUrl, label, startSec, endSec = null, fadeOutSec = 0) {
-        if (!player || typeof player.loadVideoById !== 'function') return;
-        const videoId = extractYouTubeVideoId(sfxUrl);
-        this._clearPlayerFade(player);
-        this._enforceIframePolicy(player);
+      /** Play one SFX clip. Its length is timed from when sound really starts. */
+      _playSfxClip(key, durationSec, fadeOutSec = 0, volume = 100) {
+        const slot = this.sfx[key];
+        this._clearPlayerFade(slot);
 
-        this.playerTargets.set(player, {
-          volume: 100,
-          startSec,
-          needsInitialSeek: true
-        });
-
-        try {
-          if (this.muted) {
-            player.mute();
-          } else {
-            player.unMute();
-            player.setVolume(100);
+        slot.onEnded = () => {
+          slot.wantPlay = false;
+          slot.mode = 'idle';
+          slot.load(slot.videoId, slot.start);
+        };
+        slot.onLive = () => {
+          slot.onLive = null;
+          const totalMs = durationSec * 1000;
+          const stopTimer = setTimeout(() => slot.rewind(), totalMs);
+          this.sfxTimers.push(stopTimer);
+          if (fadeOutSec > 0) {
+            const fadeTimer = setTimeout(() => {
+              this._fadeYouTubeVolume(slot, volume, 0, fadeOutSec * 1000 - 60);
+            }, totalMs - fadeOutSec * 1000);
+            this.sfxTimers.push(fadeTimer);
           }
-          player.loadVideoById({
-            videoId,
-            startSeconds: startSec
-          });
-          player.playVideo();
-
-          if (endSec !== null && endSec > startSec) {
-            const totalMs = (endSec - startSec) * 1000;
-            if (fadeOutSec > 0 && totalMs > fadeOutSec * 1000) {
-              const fadeStartMs = totalMs - fadeOutSec * 1000;
-              const fadeTimer = setTimeout(() => {
-                this._fadeYouTubeVolume(player, 100, 0, fadeOutSec * 1000, () => {
-                  try { player.stopVideo(); } catch (e) {}
-                });
-              }, fadeStartMs);
-              this.sfxTimers.push(fadeTimer);
-            } else {
-              const stopTimer = setTimeout(() => {
-                try { player.stopVideo(); } catch (e) {}
-              }, totalMs);
-              this.sfxTimers.push(stopTimer);
-            }
+        };
+        // If weak wifi holds it back too long, drop it rather than play it late
+        this.sfxTimers.push(setTimeout(() => {
+          if (slot.onLive) {
+            slot.onLive = null;
+            slot.rewind();
           }
-        } catch (e) {
-          showYouTubeErrorToast(153, label);
-        }
+        }, 4000));
+
+        slot.play(volume);
       }
 
       /**
-       * Exact Meme SFX Choreography per Rarity (Max <= 9s)
+       * Meme SFX Choreography per Rarity
        */
       playRarityMemeSfx(rarityId, onRareSfxComplete) {
         this.stopAllSfx();
+        let lockMs = 0;
 
         if (rarityId === 'ahh') {
-          this.sfxALabel = 'SFX: Fahh';
-          onYtReady(() => this._playSfxClip(this.sfxPlayerA, SFX_URLS.fahh, 'SFX: Fahh', 1.0, 3.0, 0));
-          return 0;
+          this._playSfxClip('fahh', 2.0);
+        } else if (rarityId === 'mid') {
+          this._playSfxClip('almost', 4.0);
+        } else if (rarityId === 'cracked') {
+          lockMs = 2600;
+          this._playSfxClip('vineBoom', 2.6);
+        } else if (rarityId === 'alpha') {
+          // Explosion and choir hit together; the explosion sits under the choir
+          lockMs = 5800;
+          this._playSfxClip('explosion', 3.2, 0.4, 65);
+          this._playSfxClip('choir', 5.8, 1.1, 100);
+          this._playSfxClip('choirLayer', 5.8, 1.1, 100);
+        } else if (rarityId === 'balr') {
+          // 3 seconds total, "wait wait wait" lands mid bass drop
+          lockMs = 3000;
+          this._playSfxClip('bassDrop', 3.0, 0.4, 100);
+          this.sfxTimers.push(setTimeout(() => this._playSfxClip('waitWait', 1.8, 0.2, 100), 1200));
         }
 
-        if (rarityId === 'mid') {
-          this.sfxALabel = 'SFX: Almost Almost';
-          onYtReady(() => this._playSfxClip(this.sfxPlayerA, SFX_URLS.almostalmost, 'SFX: Almost Almost', 7.0, 11.0, 0));
-          return 0;
+        if (lockMs && onRareSfxComplete) {
+          this.sfxTimers.push(setTimeout(onRareSfxComplete, lockMs));
         }
-
-        if (rarityId === 'cracked') {
-          const lockMs = 2600;
-          this.sfxALabel = 'SFX: Vine Boom';
-          onYtReady(() => this._playSfxClip(this.sfxPlayerA, SFX_URLS.vineBoom, 'SFX: Vine Boom', 0.5, 3.1, 0));
-          if (onRareSfxComplete) {
-            const t = setTimeout(onRareSfxComplete, lockMs);
-            this.sfxTimers.push(t);
-          }
-          return lockMs;
-        }
-
-        if (rarityId === 'alpha') {
-          const lockMs = 7600;
-          this.sfxALabel = 'SFX: Explosion';
-          this.sfxBLabel = 'SFX: Choir';
-          onYtReady(() => {
-            this._playSfxClip(this.sfxPlayerA, SFX_URLS.explosion, 'SFX: Explosion', 0.0, 3.2, 0.4);
-            const choirDelay = setTimeout(() => {
-              this._playSfxClip(this.sfxPlayerB, SFX_URLS.choir, 'SFX: Choir', 1.2, 7.0, 1.1);
-            }, 1600);
-            this.sfxTimers.push(choirDelay);
-          });
-          if (onRareSfxComplete) {
-            const t = setTimeout(onRareSfxComplete, lockMs);
-            this.sfxTimers.push(t);
-          }
-          return lockMs;
-        }
-
-        if (rarityId === 'balr') {
-          const lockMs = 8400;
-          this.sfxALabel = 'SFX: Bass Drop';
-          this.sfxBLabel = 'SFX: Wait Wait Wait';
-          onYtReady(() => {
-            this._playSfxClip(this.sfxPlayerA, SFX_URLS.bassDrop, 'SFX: Bass Drop', 0.0, 4.4, 1.0);
-            const waitDelay = setTimeout(() => {
-              this._playSfxClip(this.sfxPlayerB, SFX_URLS.waitWaitWait, 'SFX: Wait Wait Wait', 0.0, 4.8, 1.0);
-            }, 3400);
-            this.sfxTimers.push(waitDelay);
-          });
-          if (onRareSfxComplete) {
-            const t = setTimeout(onRareSfxComplete, lockMs);
-            this.sfxTimers.push(t);
-          }
-          return lockMs;
-        }
-
-        return 0;
+        return lockMs;
       }
 
-      /**
-       * Prepares and starts ultra-subtle low-volume foreshadowing (~4% volume)
-       * right before the downbeat drop timestamp using the persistent card player.
-       */
-      prepareSongForeshadow(song) {
-        this.stopCardSongPlayback();
-        this.stopLogPreview(false);
-        this.currentSong = song;
-        this.cardLabel = song.title;
-        this.dropUnlocked = false;
-        this.isFadingLoop = false;
-        this.wasCardPlayingBeforeLogPreview = false;
+      /** True once the SFX that goes with a cutscene explosion is audibly playing */
+      isLeadSfxLive(rarityId) {
+        const slot = rarityId === 'alpha' ? this.sfx.explosion : this.sfx.bassDrop;
+        return slot.mode === 'live';
+      }
 
-        const preDropStart = song.dropTime > 2.2 ? song.dropTime - 2.2 : 0;
+      /** Buffer the given songs (current first, then upcoming) */
+      preloadSongs(songs) {
+        const claimed = new Set();
+        if (this.cardSlot) claimed.add(this.cardSlot);
 
-        onYtReady(() => {
-          if (!this.cardSongPlayer || typeof this.cardSongPlayer.loadVideoById !== 'function') return;
-          this._clearPlayerFade(this.cardSongPlayer);
-          this._enforceIframePolicy(this.cardSongPlayer);
-
-          this.playerTargets.set(this.cardSongPlayer, {
-            volume: 4,
-            startSec: preDropStart,
-            needsInitialSeek: true
-          });
-
-          try {
-            if (this.muted) {
-              this.cardSongPlayer.mute();
-            } else {
-              this.cardSongPlayer.unMute();
-              this.cardSongPlayer.setVolume(4);
-            }
-            this.cardSongPlayer.loadVideoById({
-              videoId: song.ytId,
-              startSeconds: preDropStart
-            });
-            this.cardSongPlayer.playVideo();
-          } catch (e) {
-            showYouTubeErrorToast(153, song.title);
-          }
+        songs.slice(0, 3).forEach((song, i) => {
+          // The song already on the card is in cardSlot
+          if (i === 0 && this.cardSlot && this.cardSlot.videoId === song.ytId) return;
+          const slot =
+            this.songSlots.find((s) => !claimed.has(s) && s.videoId === song.ytId && s.mode !== 'error') ||
+            this.songSlots.find((s) => !claimed.has(s) && !songs.some((o) => o.ytId === s.videoId)) ||
+            this.songSlots.find((s) => !claimed.has(s));
+          if (!slot) return;
+          claimed.add(slot);
+          slot.label = song.title;
+          slot.onLive = null;
+          slot.onEnded = null;
+          slot.load(song.ytId, song.dropTime);
         });
       }
 
-      /**
-       * Snaps volume to 100% right on the song's exact downbeat timestamp
-       * and starts the 60-second / video-end loop monitor.
-       */
-      unleashSongDrop() {
-        this.dropUnlocked = true;
-        this.isCardSongPlaying = true;
-        this.playStartEpoch = Date.now();
+      /** Start the rolled song at its drop, straight at full volume */
+      playCardSong(song) {
+        this.stopCardSongPlayback();
+        this.stopLogPreview(false);
+        this.currentSong = song;
 
-        if (this.cardSongPlayer && typeof this.cardSongPlayer.setVolume === 'function') {
-          this._clearPlayerFade(this.cardSongPlayer);
-          this.playerTargets.set(this.cardSongPlayer, {
-            volume: 100,
-            startSec: this.currentSong ? this.currentSong.dropTime : 0,
-            needsInitialSeek: false
-          });
-          try {
-            if (this.muted) {
-              this.cardSongPlayer.mute();
-            } else {
-              this.cardSongPlayer.unMute();
-              this.cardSongPlayer.setVolume(100);
-            }
-            if (this.currentSong) {
-              this.cardSongPlayer.seekTo(this.currentSong.dropTime, true);
-            }
-            this.cardSongPlayer.playVideo();
-          } catch (e) {}
+        let slot = this.songSlots.find((s) => s.videoId === song.ytId && s.mode !== 'error');
+        if (!slot) {
+          slot = this.songSlots.find((s) => s.mode === 'idle' || s.mode === 'error') || this.songSlots[0];
+          this.warmer.remove(slot);
+          slot.videoId = song.ytId;
+          slot.start = song.dropTime;
+          slot.mode = 'idle';
         }
+        slot.label = song.title;
+        this.cardSlot = slot;
+        this.isCardSongPlaying = true;
+        this.playStartEpoch = 0;
 
+        slot.onLive = () => {
+          if (!this.playStartEpoch) this.playStartEpoch = Date.now();
+        };
+        slot.onEnded = () => {
+          if (!this.isFadingLoop) this._loopSongFromBeginning();
+        };
+        slot.play(100);
         this._startOneMinuteLoopMonitor();
+        this._tick();
+      }
+
+      /** 'loading' | 'playing' | 'paused' for the card's center button */
+      cardState() {
+        const slot = this.cardSlot;
+        if (!slot || !this.isCardSongPlaying) return 'paused';
+        const now = Date.now();
+        if (slot.mode !== 'live') return now - slot.requestedAt > 250 ? 'loading' : 'playing';
+        if (slot.buffering && now - slot.bufferedAt > 450) return 'loading';
+        return 'playing';
+      }
+
+      _tick() {
+        if (!this.warmer) return;
+        const now = Date.now();
+        this._allSlots().forEach((slot) => slot.tick(now));
+        const slot = this.cardSlot;
+        if (slot && this.isCardSongPlaying && !slot.wantPlay) this.isCardSongPlaying = false;
+        if (slot && this.onCardState) this.onCardState(this.cardState());
       }
 
       _startOneMinuteLoopMonitor() {
         if (this.songLoopMonitor) clearInterval(this.songLoopMonitor);
         this.songLoopMonitor = setInterval(() => {
-          if (!this.isCardSongPlaying || !this.cardSongPlayer || this.isFadingLoop) return;
+          const slot = this.cardSlot;
+          if (!this.isCardSongPlaying || !slot || slot.mode !== 'live' || this.isFadingLoop) return;
           const elapsedSec = (Date.now() - this.playStartEpoch) / 1000;
 
-          let nearVideoEnd = false;
-          try {
-            const dur = this.cardSongPlayer.getDuration();
-            const cur = this.cardSongPlayer.getCurrentTime();
-            if (dur > 0 && cur >= dur - 1.3) {
-              nearVideoEnd = true;
-            }
-          } catch (e) {}
+          const nearVideoEnd = slot._do((p) => {
+            const dur = p.getDuration();
+            return dur > 0 && p.getCurrentTime() >= dur - 1.3;
+          });
 
           if (elapsedSec >= 60 || nearVideoEnd) {
             this._loopSongFromBeginning();
@@ -1302,49 +1537,41 @@
       }
 
       _loopSongFromBeginning() {
-        if (this.isFadingLoop || !this.cardSongPlayer) return;
+        const slot = this.cardSlot;
+        if (this.isFadingLoop || !slot) return;
         this.isFadingLoop = true;
 
-        this._fadeYouTubeVolume(this.cardSongPlayer, 100, 0, 1100, () => {
-          if (!this.cardSongPlayer) return;
-          try {
-            this.cardSongPlayer.seekTo(0, true);
-            this.cardSongPlayer.playVideo();
-          } catch (e) {}
+        this._fadeYouTubeVolume(slot, 100, 0, 1100, () => {
+          slot._do((p) => {
+            p.seekTo(0, true);
+            p.playVideo();
+          });
           this.playStartEpoch = Date.now();
-          this._fadeYouTubeVolume(this.cardSongPlayer, 0, 100, 900, () => {
+          this._fadeYouTubeVolume(slot, 0, 100, 900, () => {
             this.isFadingLoop = false;
           });
         });
       }
 
       toggleCardPlayPause() {
-        if (!this.cardSongPlayer) return false;
+        const slot = this.cardSlot;
+        if (!slot) return false;
         // If a Log preview was playing, stop it cleanly when user resumes Roll card
         if (this.activeLogPreviewId) {
           this.stopLogPreview(false);
         }
         this.wasCardPlayingBeforeLogPreview = false;
+        this._clearPlayerFade(slot);
+        this.isFadingLoop = false;
 
-        try {
-          if (this.isCardSongPlaying) {
-            this.cardSongPlayer.pauseVideo();
-            this.isCardSongPlaying = false;
-            return false;
-          } else {
-            this._clearPlayerFade(this.cardSongPlayer);
-            this.playerTargets.set(this.cardSongPlayer, { volume: 100, needsInitialSeek: false });
-            if (!this.muted) {
-              this.cardSongPlayer.unMute();
-              this.cardSongPlayer.setVolume(100);
-            }
-            this.cardSongPlayer.playVideo();
-            this.isCardSongPlaying = true;
-            return true;
-          }
-        } catch (e) {
-          return this.isCardSongPlaying;
+        if (this.isCardSongPlaying) {
+          slot.pause();
+          this.isCardSongPlaying = false;
+        } else {
+          this.isCardSongPlaying = true;
+          slot.play(100);
         }
+        return this.isCardSongPlaying;
       }
 
       stopCardSongPlayback() {
@@ -1352,15 +1579,16 @@
           clearInterval(this.songLoopMonitor);
           this.songLoopMonitor = null;
         }
-        this._clearPlayerFade(this.cardSongPlayer);
+        const slot = this.cardSlot;
         this.isCardSongPlaying = false;
-        this.dropUnlocked = false;
+        this.isFadingLoop = false;
         this.wasCardPlayingBeforeLogPreview = false;
-        if (this.cardSongPlayer && typeof this.cardSongPlayer.stopVideo === 'function') {
-          try {
-            this.playerTargets.delete(this.cardSongPlayer);
-            this.cardSongPlayer.stopVideo();
-          } catch (e) {}
+        if (slot) {
+          this._clearPlayerFade(slot);
+          slot.onLive = null;
+          slot.onEnded = null;
+          slot.rewind();
+          this.cardSlot = null;
         }
       }
 
@@ -1377,81 +1605,52 @@
         }
 
         // Fade out & pause currently playing Roll tab song (preserving its loaded state)
-        if (this.isCardSongPlaying && this.cardSongPlayer) {
+        const card = this.cardSlot;
+        if (this.isCardSongPlaying && card) {
           this.wasCardPlayingBeforeLogPreview = true;
           this.isCardSongPlaying = false;
-          setPlayPauseIcons(false);
+          this.isFadingLoop = false;
+          setCardButtonState('paused');
 
-          let currentVol = 100;
-          try { currentVol = this.cardSongPlayer.getVolume() || 100; } catch (e) {}
-
-          this._fadeYouTubeVolume(this.cardSongPlayer, currentVol, 0, 480, () => {
-            if (!this.isCardSongPlaying && this.cardSongPlayer) {
-              try { this.cardSongPlayer.pauseVideo(); } catch (e) {}
-            }
-          });
+          if (card.mode === 'live') {
+            this._fadeYouTubeVolume(card, card.volume, 0, 480, () => {
+              if (!this.isCardSongPlaying) card.pause();
+            });
+          } else {
+            card.pause();
+          }
         }
 
         this.activeLogPreviewId = song.id;
-        this.logLabel = song.title;
         if (onStateUpdate) onStateUpdate();
 
-        onYtReady(() => {
-          if (!this.logPreviewPlayer || typeof this.logPreviewPlayer.loadVideoById !== 'function') return;
-          this._clearPlayerFade(this.logPreviewPlayer);
-          this._enforceIframePolicy(this.logPreviewPlayer);
-
-          this.playerTargets.set(this.logPreviewPlayer, {
-            volume: 100,
-            startSec: song.dropTime,
-            needsInitialSeek: true
+        const slot = this.logSlot;
+        slot.halt();
+        slot.videoId = song.ytId;
+        slot.start = song.dropTime;
+        slot.label = song.title;
+        slot.onEnded = () => {
+          slot._do((p) => {
+            p.seekTo(0, true);
+            p.playVideo();
           });
-
-          try {
-            if (this.muted) {
-              this.logPreviewPlayer.mute();
-            } else {
-              this.logPreviewPlayer.unMute();
-              this.logPreviewPlayer.setVolume(100);
-            }
-            this.logPreviewPlayer.loadVideoById({
-              videoId: song.ytId,
-              startSeconds: song.dropTime
-            });
-            this.logPreviewPlayer.playVideo();
-          } catch (e) {
-            showYouTubeErrorToast(153, song.title);
-          }
-        });
+        };
+        slot.play(100);
       }
 
       stopLogPreview(restoreRollSong = true) {
+        const wasPreviewing = this.activeLogPreviewId !== null;
         this.activeLogPreviewId = null;
-        this._clearPlayerFade(this.logPreviewPlayer);
-        if (this.logPreviewPlayer && typeof this.logPreviewPlayer.stopVideo === 'function') {
-          try {
-            this.playerTargets.delete(this.logPreviewPlayer);
-            this.logPreviewPlayer.stopVideo();
-          } catch (e) {}
-        }
+        if (wasPreviewing) this.logSlot.halt();
 
         // Fade the Roll tab song smoothly back in if it was interrupted by the Log preview
-        if (restoreRollSong && this.wasCardPlayingBeforeLogPreview && this.cardSongPlayer) {
+        const card = this.cardSlot;
+        if (restoreRollSong && this.wasCardPlayingBeforeLogPreview && card) {
           this.wasCardPlayingBeforeLogPreview = false;
           this.isCardSongPlaying = true;
-          setPlayPauseIcons(true);
-
-          try {
-            if (this.muted) {
-              this.cardSongPlayer.mute();
-            } else {
-              this.cardSongPlayer.unMute();
-              this.cardSongPlayer.setVolume(0);
-            }
-            this.cardSongPlayer.playVideo();
-          } catch (e) {}
-
-          this._fadeYouTubeVolume(this.cardSongPlayer, 0, 100, 620, null);
+          this._clearPlayerFade(card);
+          card.play(0);
+          this._fadeYouTubeVolume(card, 0, 100, 620, null);
         }
       }
     }
@@ -1482,7 +1681,7 @@
         this.rafId = null;
       }
 
-      play(rarityId, onFinished) {
+      play(rarityId, onFinished, hooks = {}) {
         this.stop();
         this.overlay.classList.remove('hidden');
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1495,9 +1694,9 @@
         if (rarityId === 'cracked') {
           this._runCrackedCutscene(w, h, onFinished);
         } else if (rarityId === 'alpha') {
-          this._runAlphaCutscene(w, h, onFinished);
+          this._runAlphaCutscene(w, h, onFinished, hooks);
         } else if (rarityId === 'balr') {
-          this._runBalrCutscene(w, h, onFinished);
+          this._runBalrCutscene(w, h, onFinished, hooks);
         } else {
           this.stop();
           onFinished();
@@ -1512,19 +1711,328 @@
         if (this.rootEl) {
           this.rootEl.style.transform = '';
         }
+        this.overlay.style.opacity = '';
         this.overlay.classList.add('hidden');
       }
 
-      _applyRumble(intensityPx) {
+      _applyRumble(intensityPx, scale = 1) {
         if (!this.rootEl) return;
-        if (intensityPx <= 0.1) {
+        if (intensityPx <= 0.1 && scale <= 1.001) {
           this.rootEl.style.transform = '';
           return;
         }
         const rx = (Math.random() - 0.5) * 2 * intensityPx;
         const ry = (Math.random() - 0.5) * 2 * intensityPx;
-        const rot = (Math.random() - 0.5) * 0.14 * intensityPx;
-        this.rootEl.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+        const rot = (Math.random() - 0.5) * 0.14 * Math.min(intensityPx, 30);
+        this.rootEl.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+      }
+
+      // -----------------------------------------------------------------------
+      // Glass crack geometry: sharp, jagged, tapering fractures
+      // -----------------------------------------------------------------------
+      _jagged(x1, y1, x2, y2, roughness, minSeg = 9) {
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len <= minSeg) return [{ x: x1, y: y1 }, { x: x2, y: y2 }];
+        const t = 0.35 + Math.random() * 0.3;
+        const off = (Math.random() - 0.5) * len * roughness;
+        const mx = x1 + (x2 - x1) * t - ((y2 - y1) / len) * off;
+        const my = y1 + (y2 - y1) * t + ((x2 - x1) / len) * off;
+        const a = this._jagged(x1, y1, mx, my, roughness, minSeg);
+        const b = this._jagged(mx, my, x2, y2, roughness, minSeg);
+        return a.concat(b.slice(1));
+      }
+
+      // Glass breaks in straight runs with sudden kinks, not smooth wiggles
+      _fracturePath(x, y, angle, length, step, kink) {
+        const points = [{ x, y }];
+        let travelled = 0;
+        let heading = angle;
+        while (travelled < length) {
+          const run = Math.min(length - travelled, step * (0.5 + Math.random()));
+          const last = points[points.length - 1];
+          heading = angle + (Math.random() - 0.5) * 2 * kink;
+          const next = { x: last.x + Math.cos(heading) * run, y: last.y + Math.sin(heading) * run };
+          points.push(...this._jagged(last.x, last.y, next.x, next.y, 0.07, 7).slice(1));
+          travelled += Math.max(1, run);
+        }
+        return points;
+      }
+
+      _makeCrack(points, w0, w1, bornAt, growMs, face = 0) {
+        const lengths = [0];
+        for (let i = 1; i < points.length; i++) {
+          lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+        }
+        // How wide the exposed broken face looks at each point (catches the light unevenly)
+        let wobble = 1;
+        const faces = points.map((_, i) => {
+          if (Math.random() < 0.18) wobble = 0.25 + Math.random() * 1.1;
+          return face * wobble * (1 - 0.8 * (lengths[i] / (lengths[lengths.length - 1] || 1)));
+        });
+        return { points, lengths, faces, face, total: lengths[lengths.length - 1], w0, w1, bornAt, growMs };
+      }
+
+      _drawCrack(ctx, crack, elapsed, flare) {
+        const frac = Math.min(1, (elapsed - crack.bornAt) / crack.growMs);
+        if (frac <= 0) return;
+        const target = crack.total * frac;
+        const pts = [crack.points[0]];
+        for (let i = 1; i < crack.points.length; i++) {
+          if (crack.lengths[i] <= target) {
+            pts.push(crack.points[i]);
+          } else {
+            const a = crack.points[i - 1];
+            const b = crack.points[i];
+            const u = (target - crack.lengths[i - 1]) / (crack.lengths[i] - crack.lengths[i - 1] || 1);
+            pts.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+            break;
+          }
+        }
+
+        // The broken face of the glass: a thin translucent band beside the crack
+        if (crack.face) {
+          for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+            const nx = -(b.y - a.y) / len;
+            const ny = (b.x - a.x) / len;
+            const shade = 0.1 + 0.22 * Math.abs(Math.sin(i * 0.37 + crack.total)) + flare * 0.25;
+            ctx.fillStyle = `rgba(190, 232, 242, ${shade})`;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.lineTo(b.x + nx * crack.faces[i], b.y + ny * crack.faces[i]);
+            ctx.lineTo(a.x + nx * crack.faces[i - 1], a.y + ny * crack.faces[i - 1]);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        const trace = (dx, dy) => {
+          ctx.beginPath();
+          pts.forEach((p, i) => (i ? ctx.lineTo(p.x + dx, p.y + dy) : ctx.moveTo(p.x + dx, p.y + dy)));
+          ctx.stroke();
+        };
+
+        // Faint refraction halo, dark lip, then a hard bright edge
+        ctx.lineJoin = 'miter';
+        ctx.miterLimit = 3;
+        ctx.strokeStyle = `rgba(${crack.tint || '34, 211, 238'}, ${0.06 + flare * 0.22})`;
+        ctx.lineWidth = crack.w0 * (2.2 + flare * 2.5);
+        trace(0, 0);
+        ctx.strokeStyle = 'rgba(0, 6, 10, 0.9)';
+        ctx.lineWidth = crack.w0 * 0.8;
+        trace(1.6, 1.2);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+        for (let i = 1; i < pts.length; i++) {
+          const u = crack.lengths[i - 1] / (crack.total || 1);
+          ctx.lineWidth = crack.w0 + (crack.w1 - crack.w0) * u;
+          ctx.beginPath();
+          ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+          ctx.lineTo(pts[i].x, pts[i].y);
+          ctx.stroke();
+        }
+      }
+
+      // One big fracture through the screen, then branches added by each hit
+      _buildFracture(w, h, cx, cy, hitTimes) {
+        const reach = Math.hypot(w, h) * 0.62;
+        const size = Math.min(w, h);
+        const cracks = [];
+        const flakes = [];
+
+        const lean = (Math.random() < 0.5 ? 1 : -1) * (0.38 + Math.random() * 0.2);
+        const up = -Math.PI / 2 + lean;
+        const arms = [up, up + Math.PI + (Math.random() - 0.5) * 0.3].map((angle) => {
+          const pts = this._fracturePath(cx, cy, angle, reach, size * 0.2, 0.3);
+          const crack = this._makeCrack(pts, 3.4, 0.9, hitTimes[0], 95, 9);
+          cracks.push(crack);
+          return crack;
+        });
+
+        // Crushed glass right at the impact point
+        for (let i = 0; i < 13; i++) {
+          const a = (Math.PI * 2 * i) / 13 + Math.random() * 0.4;
+          const len = 9 + Math.random() * 24;
+          cracks.push(this._makeCrack(
+            this._fracturePath(cx, cy, a, len, 10, 0.35),
+            1.3, 0.3, hitTimes[0], 50
+          ));
+        }
+
+        const branchCounts = [0, 5, 6, 8];
+        let slot = 0;
+        for (let hit = 1; hit < hitTimes.length; hit++) {
+          for (let b = 0; b < branchCounts[hit]; b++) {
+            const arm = arms[slot % 2];
+            // Spread the roots along the visible part of the big crack
+            const along = 0.05 + ((slot * 0.618 + Math.random() * 0.1) % 1) * 0.6;
+            const at = Math.max(1, arm.lengths.findIndex((l) => l >= arm.total * along));
+            const root = arm.points[at];
+            const ahead = arm.points[Math.min(arm.points.length - 1, at + 6)];
+            const behind = arm.points[Math.max(0, at - 6)];
+            const tangent = Math.atan2(ahead.y - behind.y, ahead.x - behind.x);
+            const side = Math.floor(slot / 2) % 2 ? 1 : -1;
+            const angle = tangent + side * (0.55 + Math.random() * 0.55);
+            const len = size * (0.13 + Math.random() * 0.17) * (0.85 + hit * 0.18);
+            const pts = this._fracturePath(root.x, root.y, angle, len, len * 0.3, 0.3);
+            const born = hitTimes[hit];
+            const width = 2.1 - along;
+            cracks.push(this._makeCrack(pts, width, 0.3, born, 80, 4));
+
+            // A thin splinter forking off the new branch
+            const fork = pts[Math.floor(pts.length * (0.35 + Math.random() * 0.3))];
+            const forkAngle = angle + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.5);
+            const forkLen = len * (0.25 + Math.random() * 0.3);
+            cracks.push(this._makeCrack(
+              this._fracturePath(fork.x, fork.y, forkAngle, forkLen, forkLen * 0.45, 0.25),
+              width * 0.6, 0.25, born + 45, 60
+            ));
+
+            if (b % 2 === 0) {
+              flakes.push({
+                born: born + 60,
+                pts: [root, pts[Math.floor(pts.length * 0.45)], arm.points[Math.min(arm.points.length - 1, at + 8)]],
+                alpha: 0.07 + Math.random() * 0.1
+              });
+            }
+            slot++;
+          }
+        }
+
+        return { cracks, flakes };
+      }
+
+      // -----------------------------------------------------------------------
+      // Particle explosion shared by Alpha and BALR
+      // -----------------------------------------------------------------------
+      _makeExplosion(w, h, colors) {
+        const R = Math.hypot(w, h) * 0.5;
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const sparks = Array.from({ length: 230 }, () => ({
+          a: rnd(0, Math.PI * 2), v: rnd(0.4, 1) ** 2 * R * 5.2, size: rnd(0.8, 3.2), life: rnd(0.45, 1.5)
+        }));
+        const shards = Array.from({ length: 44 }, () => ({
+          a: rnd(0, Math.PI * 2), v: rnd(0.5, 1.8) * R * 1.7, size: rnd(3, 13), rot: rnd(0, 6), spin: rnd(-12, 12),
+          pts: Array.from({ length: 5 }, (_, i) => ({ a: (i / 5) * Math.PI * 2 + rnd(-0.4, 0.4), r: rnd(0.25, 1) }))
+        }));
+        const puffs = Array.from({ length: 18 }, (_, i) => ({
+          a: rnd(0, Math.PI * 2), d: i < 4 ? 0 : rnd(0.08, 0.5) * R, r: rnd(0.14, 0.3) * R, delay: i < 4 ? 0 : rnd(0, 0.16)
+        }));
+        const smoke = Array.from({ length: 14 }, () => ({
+          a: rnd(0, Math.PI * 2), d: rnd(0.15, 0.75) * R, r: rnd(0.18, 0.34) * R
+        }));
+
+        return (ctx, t) => {
+          const cx = w * 0.5;
+          const cy = h * 0.5;
+          const blob = (x, y, r, inner, outer) => {
+            const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, inner);
+            g.addColorStop(1, outer);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          };
+
+          ctx.save();
+          ctx.fillStyle = '#050203';
+          ctx.fillRect(-60, -60, w + 120, h + 120);
+
+          if (t > 0.2) {
+            const k = Math.min(1, (t - 0.2) / 0.5);
+            smoke.forEach((s) => {
+              const d = s.d * (0.6 + t * 0.55);
+              blob(cx + Math.cos(s.a) * d, cy + Math.sin(s.a) * d, s.r * (0.8 + t * 0.5),
+                `rgba(${colors.smoke}, ${0.34 * k})`, `rgba(${colors.smoke}, 0)`);
+            });
+          }
+
+          ctx.globalCompositeOperation = 'lighter';
+          puffs.forEach((p) => {
+            const u = t - p.delay;
+            if (u < 0) return;
+            const spread = 1 - Math.exp(-6 * u);
+            const x = cx + Math.cos(p.a) * p.d * spread;
+            const y = cy + Math.sin(p.a) * p.d * spread;
+            const r = p.r * (0.35 + spread * 1.35);
+            const alpha = Math.exp(-u * 2.1);
+            const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, `rgba(${u < 0.22 ? '255, 255, 255' : colors.hot}, ${alpha * 0.9})`);
+            g.addColorStop(0.38, `rgba(${colors.hot}, ${alpha * 0.55})`);
+            g.addColorStop(0.7, `rgba(${colors.mid}, ${alpha * 0.4})`);
+            g.addColorStop(1, `rgba(${colors.deep}, 0)`);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          ctx.lineCap = 'round';
+          sparks.forEach((s) => {
+            if (t > s.life) return;
+            const at = (u) => (s.v * (1 - Math.exp(-3.2 * u))) / 3.2;
+            const fall = (u) => 260 * u * u;
+            const tail = Math.max(0, t - 0.045);
+            ctx.strokeStyle = `rgba(${t < 0.3 ? '255, 250, 235' : colors.hot}, ${1 - t / s.life})`;
+            ctx.lineWidth = s.size;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(s.a) * at(tail), cy + Math.sin(s.a) * at(tail) + fall(tail));
+            ctx.lineTo(cx + Math.cos(s.a) * at(t), cy + Math.sin(s.a) * at(t) + fall(t));
+            ctx.stroke();
+          });
+
+          // Shockwaves
+          [0, 0.11, 0.3].forEach((delay, i) => {
+            const u = t - delay;
+            if (u < 0 || u > 0.75) return;
+            const r = R * 1.7 * (1 - Math.exp(-3.8 * u));
+            ctx.strokeStyle = `rgba(${i ? colors.mid : '255, 255, 255'}, ${(1 - u / 0.75) * 0.8})`;
+            ctx.lineWidth = (20 - i * 5) * (1 - u / 0.75) + 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+
+          // Debris flying toward the camera
+          ctx.globalCompositeOperation = 'source-over';
+          shards.forEach((s) => {
+            const d = (s.v * (1 - Math.exp(-2.2 * t))) / 2.2;
+            const grow = 1 + t * 2.4;
+            ctx.save();
+            ctx.translate(cx + Math.cos(s.a) * d, cy + Math.sin(s.a) * d + 190 * t * t);
+            ctx.rotate(s.rot + s.spin * t);
+            ctx.scale(grow, grow);
+            ctx.globalAlpha = Math.max(0, 1 - t / 1.25);
+            ctx.fillStyle = '#12080a';
+            ctx.strokeStyle = `rgba(${colors.hot}, 0.45)`;
+            ctx.lineWidth = 0.6;
+            ctx.beginPath();
+            s.pts.forEach((q, i) => ctx[i ? 'lineTo' : 'moveTo'](Math.cos(q.a) * q.r * s.size, Math.sin(q.a) * q.r * s.size));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          });
+
+          // Initial blinding flash
+          const flash = 1 - Math.max(0, t - 0.05) / 0.22;
+          if (flash > 0) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, flash)})`;
+            ctx.fillRect(-60, -60, w + 120, h + 120);
+          }
+          ctx.restore();
+        };
+      }
+
+      // Violent first hit with two aftershocks
+      _explosionShake(t) {
+        const bump = (at) => (t < at ? 0 : Math.exp(-(t - at) * 11));
+        const amp = 46 * Math.exp(-t * 2.6) + 24 * bump(0.3) + 14 * bump(0.62);
+        this._applyRumble(amp, 1 + 0.085 * Math.exp(-t * 5) + 0.035 * bump(0.3));
       }
 
       // -----------------------------------------------------------------------
@@ -1538,81 +2046,9 @@
         const cy = h * 0.48;
         const maxRadius = Math.hypot(w, h) * 0.65;
 
-        // Build ONE connected fracture tree starting from the single center origin (cx, cy)
-        // Each segment has a depth/revealTime so cracks literally grow and branch outward from the first crack!
-        const allBranches = [];
-        const crossWebs = [];
-        const primaryAngles = [];
-
-        const spawnBranch = (x, y, angle, depth, maxDepth, startTimeMs, segLength) => {
-          if (depth > maxDepth) return;
-          const nextX = x + Math.cos(angle) * segLength;
-          const nextY = y + Math.sin(angle) * segLength;
-          const width = Math.max(1.1, 4.2 - depth * 0.45);
-
-          allBranches.push({
-            x1: x,
-            y1: y,
-            x2: nextX,
-            y2: nextY,
-            width,
-            depth,
-            revealTime: startTimeMs
-          });
-
-          // Continue main jagged path from tip
-          const jitter = (Math.random() - 0.5) * 0.42;
-          spawnBranch(
-            nextX,
-            nextY,
-            angle + jitter,
-            depth + 1,
-            maxDepth,
-            startTimeMs + 95,
-            segLength * (0.94 + Math.random() * 0.14)
-          );
-
-          // Fork secondary cracks directly off existing nodes as the fracture spreads
-          if (depth >= 1 && depth <= 5 && Math.random() < 0.65) {
-            const forkSign = Math.random() < 0.5 ? 1 : -1;
-            const forkAngle = angle + forkSign * (0.45 + Math.random() * 0.38);
-            spawnBranch(
-              nextX,
-              nextY,
-              forkAngle,
-              depth + 1,
-              maxDepth,
-              startTimeMs + 130,
-              segLength * 0.85
-            );
-          }
-        };
-
-        // Single impact origin at 1850ms spawns 5 primary cracks that spread & branch across the screen
-        const numPrimaries = 5;
-        for (let i = 0; i < numPrimaries; i++) {
-          const baseAng = (Math.PI * 2 * i) / numPrimaries - Math.PI / 2 + (Math.random() - 0.5) * 0.25;
-          primaryAngles.push(baseAng);
-          spawnBranch(cx, cy, baseAng, 0, 7, 1850, Math.min(w, h) * 0.11);
-        }
-
-        // Concentric spiderweb bridge cracks connecting the spreading primary rays
-        [1, 2, 3, 4].forEach((ringIdx) => {
-          const rDist = ringIdx * (Math.min(w, h) * 0.14);
-          const ringTime = 2150 + ringIdx * 240;
-          for (let i = 0; i < numPrimaries; i++) {
-            const a1 = primaryAngles[i];
-            const a2 = primaryAngles[(i + 1) % numPrimaries];
-            crossWebs.push({
-              x1: cx + Math.cos(a1) * rDist,
-              y1: cy + Math.sin(a1) * rDist,
-              x2: cx + Math.cos(a2) * rDist,
-              y2: cy + Math.sin(a2) * rDist,
-              revealTime: ringTime + i * 35,
-              width: Math.max(1.0, 2.4 - ringIdx * 0.3)
-            });
-          }
-        });
+        // Each hit: the first splits the glass, the next three add branches
+        const impactPulseTimes = [1850, 2280, 2700, 3100];
+        const { cracks, flakes } = this._buildFracture(w, h, cx, cy, impactPulseTimes);
 
         // Synchronized glass shard polygons formed directly from the radial sectors of the crack web
         const glassPanes = [];
@@ -1653,7 +2089,6 @@
           }
         }
 
-        const impactPulseTimes = [1850, 2280, 2700, 3100];
         const firedPulses = new Set();
         let explosionAudioFired = false;
 
@@ -1682,65 +2117,68 @@
             ctx.fill();
           }
 
-          // Phase 2 (1850ms -> 3450ms): Single Origin Crack Propagating & Branching Outward
+          // Phase 2 (1850ms -> 3450ms): one big crack, then each hit adds branches
+          // Sound is sent early by the device's audio delay so it lands with the picture
+          const audioLead = tactileAudio.latencyMs();
+          impactPulseTimes.forEach((pt, idx) => {
+            if (elapsed >= pt - audioLead && !firedPulses.has(idx)) {
+              firedPulses.add(idx);
+              tactileAudio.playHammerCrack(0.85 + idx * 0.22);
+            }
+          });
+
           if (elapsed >= 1850 && elapsed < 3450) {
-            let shakeMag = 1.5;
+            let shakeMag = 0;
+            let punch = 0;
+            let flare = 0;
+            let hitAge = 1e9;
 
             impactPulseTimes.forEach((pt, idx) => {
-              if (elapsed >= pt && !firedPulses.has(idx)) {
-                firedPulses.add(idx);
-                tactileAudio.playHammerCrack(0.85 + idx * 0.22);
-              }
               const dt = elapsed - pt;
-              if (dt >= 0 && dt < 220) {
-                const decay = 1 - dt / 220;
-                shakeMag = Math.max(shakeMag, decay * (11 + idx * 4.5));
+              if (dt < 0) return;
+              hitAge = Math.min(hitAge, dt);
+              if (dt < 300) {
+                const decay = (1 - dt / 300) ** 2;
+                shakeMag = Math.max(shakeMag, decay * (17 + idx * 7));
+                punch = Math.max(punch, decay * (0.035 + idx * 0.012));
+                flare = Math.max(flare, decay);
               }
             });
 
-            this._applyRumble(shakeMag);
+            this._applyRumble(shakeMag, 1 + punch);
 
-            // Cyan-white light bleeding intensely from the central fracture
+            // Cyan-white light bleeding from the central fracture
             const spreadT = (elapsed - 1850) / 1600;
-            const bleedR = Math.max(12, maxRadius * (0.2 + spreadT * 0.85));
+            const bleedR = Math.max(12, maxRadius * (0.14 + spreadT * 0.5 + flare * 0.12));
             const bleedGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, bleedR);
-            bleedGrad.addColorStop(0, `rgba(255, 255, 255, ${0.45 + spreadT * 0.45})`);
-            bleedGrad.addColorStop(0.35, `rgba(34, 211, 238, ${0.28 + spreadT * 0.35})`);
+            bleedGrad.addColorStop(0, `rgba(255, 255, 255, ${0.22 + spreadT * 0.22 + flare * 0.45})`);
+            bleedGrad.addColorStop(0.35, `rgba(34, 211, 238, ${0.12 + spreadT * 0.16 + flare * 0.2})`);
             bleedGrad.addColorStop(1, 'rgba(3, 3, 5, 0)');
             ctx.fillStyle = bleedGrad;
             ctx.fillRect(0, 0, w, h);
 
-            // Draw growing connected fracture branches
             ctx.save();
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
-            ctx.strokeStyle = '#ffffff';
-            ctx.shadowColor = '#22d3ee';
-            ctx.shadowBlur = 14;
 
-            allBranches.forEach((seg) => {
-              if (elapsed < seg.revealTime) return;
-              const grow = Math.min(1, (elapsed - seg.revealTime) / 110);
-              const ex = seg.x1 + (seg.x2 - seg.x1) * grow;
-              const ey = seg.y1 + (seg.y2 - seg.y1) * grow;
-
+            // Glass flakes catching the light between cracks
+            flakes.forEach((f) => {
+              if (elapsed < f.born) return;
+              ctx.fillStyle = `rgba(207, 250, 254, ${f.alpha + flare * 0.12})`;
               ctx.beginPath();
-              ctx.moveTo(seg.x1, seg.y1);
-              ctx.lineTo(ex, ey);
-              ctx.lineWidth = seg.width;
-              ctx.stroke();
+              f.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+              ctx.closePath();
+              ctx.fill();
             });
 
-            crossWebs.forEach((cw) => {
-              if (elapsed < cw.revealTime) return;
-              const grow = Math.min(1, (elapsed - cw.revealTime) / 120);
-              ctx.beginPath();
-              ctx.moveTo(cw.x1, cw.y1);
-              ctx.lineTo(cw.x1 + (cw.x2 - cw.x1) * grow, cw.y1 + (cw.y2 - cw.y1) * grow);
-              ctx.lineWidth = cw.width;
-              ctx.stroke();
-            });
+            cracks.forEach((crack) => this._drawCrack(ctx, crack, elapsed, flare));
             ctx.restore();
+
+            // Flash from the blow striking the other side of the glass
+            if (hitAge < 110) {
+              ctx.fillStyle = `rgba(236, 254, 255, ${0.3 * (1 - hitAge / 110)})`;
+              ctx.fillRect(0, 0, w, h);
+            }
           }
 
           // Phase 3 (3450ms -> 4350ms): CLIMACTIC SYNCHRONIZED GLASS SHATTER EXPLOSION!
@@ -1817,16 +2255,49 @@
       //                    Fades In -> Slow Exponential Growth + Rumble ->
       //                    Explodes into Alpha Rarity)
       // -----------------------------------------------------------------------
-      _runAlphaCutscene(w, h, onFinished) {
-        const duration = 6800;
+      _runAlphaCutscene(w, h, onFinished, hooks) {
+        const climaxAt = 6050;
+        const rushAt = 5000;
+        const blastMs = 1350;
         const start = performance.now();
         const cx = w * 0.5;
         const cy = h * 0.5;
         const maxScreenR = Math.hypot(w, h) * 0.72;
+        const circleR = 20;
+
+        const explosion = this._makeExplosion(w, h, {
+          hot: '255, 214, 110', mid: '245, 158, 11', deep: '146, 64, 14', smoke: '92, 52, 22'
+        });
+        const streaks = Array.from({ length: 90 }, () => ({
+          a: Math.random() * Math.PI * 2, o: Math.random(), len: 0.5 + Math.random(), wd: 0.6 + Math.random() * 2.2
+        }));
 
         let subHumFired = false;
-        let pulseStage = 0;
-        let climaxFired = false;
+        let sfxFired = false;
+        let detonatedAt = 0;
+        let impactCracks = [];
+
+        const sphere = (ctx, x, y, radius, alpha) => {
+          const coronaR = Math.max(4, radius * 2.4);
+          const corona = ctx.createRadialGradient(x, y, radius * 0.4, x, y, coronaR);
+          corona.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          corona.addColorStop(0.35, `rgba(254, 240, 138, ${alpha * 0.65})`);
+          corona.addColorStop(0.7, `rgba(245, 158, 11, ${alpha * 0.25})`);
+          corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = corona;
+          ctx.beginPath();
+          ctx.arc(x, y, coronaR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.save();
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.shadowColor = '#ffffff';
+          ctx.shadowBlur = 18 + Math.min(60, radius * 0.25);
+          ctx.beginPath();
+          ctx.arc(x, y, Math.max(1.5, radius), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
 
         const loop = (now) => {
           const elapsed = Math.max(0, now - start);
@@ -1844,97 +2315,94 @@
             tactileAudio.playSubThud(40, 1.8, 0.35);
           }
 
-          // Phase 2 (2100ms -> 3400ms): Small white dot fades into center and shivers
-          // Phase 3 (3400ms -> 6050ms): Slowly and exponentially grows in size with intensifying shiver & rumble
-          if (elapsed >= 2100 && elapsed < 6050) {
+          // Start the explosion + choir just ahead of impact, then wait for real sound
+          if (!sfxFired && elapsed >= climaxAt - 130) {
+            sfxFired = true;
+            if (hooks.fire) hooks.fire();
+          }
+          const soundReady = !hooks.isLive || hooks.isLive();
+          if (!detonatedAt && sfxFired && ((soundReady && elapsed >= climaxAt - 40) || elapsed >= climaxAt + 500)) {
+            detonatedAt = elapsed;
+            tactileAudio.playClimaxExplosion(1.3);
+            if (hooks.reveal) hooks.reveal();
+            for (let i = 0; i < 9; i++) {
+              const a = (Math.PI * 2 * i) / 9 + Math.random() * 0.5;
+              const len = maxScreenR * (0.5 + Math.random() * 0.5);
+              impactCracks.push(this._makeCrack(
+                this._fracturePath(cx, cy, a, len, len * 0.2, 0.3),
+                3, 0.4, detonatedAt, 90
+              ));
+              impactCracks[impactCracks.length - 1].tint = '251, 191, 36';
+            }
+          }
+
+          if (!detonatedAt && elapsed >= 2100) {
             let dotAlpha = 1;
-            let baseRadius = 3.2;
-            let shiverAmp = 1.6;
-            let rumbleAmp = 0;
+            let radius;
+            let shiverAmp;
+            let rumbleAmp;
 
             if (elapsed < 3400) {
+              // Phase 2: small white dot fades into center and shivers
               const fadeInT = (elapsed - 2100) / 1300;
               dotAlpha = fadeInT;
-              baseRadius = 2.6 + fadeInT * 1.4;
+              radius = 2.6 + fadeInT * 1.4;
               shiverAmp = 1.2 + fadeInT * 1.8;
               rumbleAmp = fadeInT * 1.2;
+              sphere(ctx, cx + (Math.random() - 0.5) * 2 * shiverAmp, cy + (Math.random() - 0.5) * 2 * shiverAmp, radius, dotAlpha);
+            } else if (elapsed < rushAt) {
+              // Phase 3a: grows until it is clearly a circle
+              const growT = (elapsed - 3400) / (rushAt - 3400);
+              radius = 4 + (circleR - 4) * growT * growT;
+              shiverAmp = 3 + growT * 3;
+              rumbleAmp = 1.2 + growT * 3;
+              sphere(ctx, cx + (Math.random() - 0.5) * 2 * shiverAmp, cy + (Math.random() - 0.5) * 2 * shiverAmp, radius, 1);
             } else {
-              // Exponential growth curve: slow at first, accelerating rapidly toward critical mass
-              const growT = (elapsed - 3400) / (6050 - 3400);
-              const expCurve = (Math.exp(growT * 5.2) - 1) / (Math.exp(5.2) - 1);
-              baseRadius = 4 + expCurve * (maxScreenR * 0.62);
-              shiverAmp = 3.0 + Math.pow(growT, 2.2) * 18;
-              rumbleAmp = 1.2 + Math.pow(growT, 2.5) * 16;
+              // Phase 3b: it comes flying at the screen, exponentially faster
+              const u = Math.min(1, (elapsed - rushAt) / (climaxAt - rushAt));
+              const growth = (Math.exp(4.2 * u) - 1) / (Math.exp(4.2) - 1);
+              radius = circleR * Math.pow((maxScreenR * 0.85) / circleR, growth * 0.6 + u * u * 0.4);
+              shiverAmp = 3 + u * 9;
+              rumbleAmp = 4 + u * u * u * 22;
 
-              // Escalating heartbeat sub-thuds during exponential expansion
-              const nextStage = Math.floor(growT * 5);
-              if (nextStage > pulseStage) {
-                pulseStage = nextStage;
-                tactileAudio.playSubThud(48 + nextStage * 8, 0.45, 0.32 + nextStage * 0.06);
-              }
+              ctx.save();
+              ctx.lineCap = 'round';
+              streaks.forEach((s) => {
+                const p = (s.o + u * u * 7) % 1;
+                const near = radius * 1.1 + p * p * maxScreenR;
+                const far = near + (20 + p * 190 * u) * s.len;
+                ctx.strokeStyle = `rgba(255, ${Math.round(225 + p * 25)}, 150, ${Math.min(1, u * 1.8) * p})`;
+                ctx.lineWidth = s.wd * (0.5 + u * 1.6);
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(s.a) * near, cy + Math.sin(s.a) * near);
+                ctx.lineTo(cx + Math.cos(s.a) * far, cy + Math.sin(s.a) * far);
+                ctx.stroke();
+              });
+              ctx.restore();
+
+              sphere(ctx, cx + (Math.random() - 0.5) * 2 * shiverAmp, cy + (Math.random() - 0.5) * 2 * shiverAmp, radius, 1);
             }
 
             this._applyRumble(rumbleAmp);
+          }
 
-            // High-frequency shivering offset of the dot
-            const shiverX = cx + (Math.random() - 0.5) * 2 * shiverAmp;
-            const shiverY = cy + (Math.random() - 0.5) * 2 * shiverAmp;
+          // Phase 4: it smashes into the screen and explodes into Alpha
+          if (detonatedAt) {
+            const t = (elapsed - detonatedAt) / 1000;
+            explosion(ctx, t);
+            this._explosionShake(t);
 
-            // Compressed white-gold energy corona around the growing shivering sphere
-            const coronaR = Math.max(4, baseRadius * 2.4);
-            const corona = ctx.createRadialGradient(shiverX, shiverY, baseRadius * 0.4, shiverX, shiverY, coronaR);
-            corona.addColorStop(0, `rgba(255, 255, 255, ${dotAlpha})`);
-            corona.addColorStop(0.35, `rgba(254, 240, 138, ${dotAlpha * 0.65})`);
-            corona.addColorStop(0.7, `rgba(245, 158, 11, ${dotAlpha * 0.25})`);
-            corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-            ctx.fillStyle = corona;
-            ctx.beginPath();
-            ctx.arc(shiverX, shiverY, coronaR, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Pure blinding white shivering core
             ctx.save();
-            ctx.fillStyle = `rgba(255, 255, 255, ${dotAlpha})`;
-            ctx.shadowColor = '#ffffff';
-            ctx.shadowBlur = 18 + baseRadius * 0.25;
-            ctx.beginPath();
-            ctx.arc(shiverX, shiverY, Math.max(1.5, baseRadius), 0, Math.PI * 2);
-            ctx.fill();
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = Math.max(0, 1 - t / 1.1);
+            impactCracks.forEach((c) => this._drawCrack(ctx, c, elapsed, Math.max(0, 1 - t * 3)));
             ctx.restore();
+
+            const left = blastMs - (elapsed - detonatedAt);
+            this.overlay.style.opacity = String(Math.max(0, Math.min(1, left / 280)));
           }
 
-          // Phase 4 (6050ms -> 6800ms): CLIMACTIC EXPLOSION INTO ALPHA RARITY
-          if (elapsed >= 6050) {
-            if (!climaxFired) {
-              climaxFired = true;
-              tactileAudio.playClimaxExplosion(1.3);
-            }
-
-            const expT = (elapsed - 6050) / (duration - 6050);
-            this._applyRumble((1 - expT) * 30);
-
-            // Blinding white-gold detonation filling the screen
-            const blastR = Math.max(10, maxScreenR * (0.55 + expT * 1.1));
-            const blast = ctx.createRadialGradient(cx, cy, 4, cx, cy, blastR);
-            blast.addColorStop(0, '#ffffff');
-            blast.addColorStop(0.65, `rgba(255, 251, 235, ${Math.min(1, 0.85 + expT * 0.3)})`);
-            blast.addColorStop(1, `rgba(251, 191, 36, ${Math.min(1, expT * 1.2)})`);
-            ctx.fillStyle = blast;
-            ctx.fillRect(0, 0, w, h);
-
-            // Dual high-speed shockwave rings
-            [1, 0.72].forEach((mult, idx) => {
-              const r = Math.max(4, expT * maxScreenR * 1.5 * mult);
-              ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - expT) * (idx === 0 ? 1 : 0.75)})`;
-              ctx.lineWidth = (10 - idx * 4) * (1 - expT);
-              ctx.beginPath();
-              ctx.arc(cx, cy, r, 0, Math.PI * 2);
-              ctx.stroke();
-            });
-          }
-
-          if (elapsed < duration) {
+          if (!detonatedAt || elapsed - detonatedAt < blastMs) {
             this.rafId = requestAnimationFrame(loop);
           } else {
             this.stop();
@@ -1950,8 +2418,14 @@
       //                  Dramatic Hold -> Stretches Across Whole Screen &
       //                  Rotates Faster & Faster -> White Out & Explosion)
       // -----------------------------------------------------------------------
-      _runBalrCutscene(w, h, onFinished) {
-        const duration = 7800;
+      _runBalrCutscene(w, h, onFinished, hooks) {
+        const climaxAt = 7000;
+        const blastMs = 1600;
+        const explosion = this._makeExplosion(w, h, {
+          hot: '255, 170, 180', mid: '244, 63, 94', deep: '136, 19, 55', smoke: '96, 28, 44'
+        });
+        let sfxFired = false;
+        let detonatedAt = 0;
         const start = performance.now();
         const cx = w * 0.5;
         const cy = h * 0.5;
@@ -1959,7 +2433,6 @@
 
         let pauseThudFired = false;
         let stretchSnapFired = false;
-        let climaxExplosionFired = false;
         let spinAngle = 0;
         let lastFrameTime = start;
 
@@ -2009,13 +2482,13 @@
           }
 
           // Phase 3 (3650ms -> 7000ms): Dot stretches into screen-wide white line & rotates faster and faster!
-          if (elapsed >= 3650 && elapsed < 7000) {
+          if (elapsed >= 3650 && !detonatedAt) {
             if (!stretchSnapFired) {
               stretchSnapFired = true;
               tactileAudio.playSubThud(58, 1.4, 0.55);
             }
 
-            const phaseT = (elapsed - 3650) / (7000 - 3650);
+            const phaseT = Math.min(1, (elapsed - 3650) / (climaxAt - 3650));
             // Stretch across the whole screen rapidly in the first 550ms
             const stretchT = Math.min(1, (elapsed - 3650) / 550);
             const easeStretch = 1 - Math.pow(1 - stretchT, 3);
@@ -2075,40 +2548,28 @@
             }
           }
 
-          // Phase 4 (7000ms -> 7800ms): CLIMACTIC EXPLOSION INTO BALR RARITY!
-          if (elapsed >= 7000) {
-            if (!climaxExplosionFired) {
-              climaxExplosionFired = true;
-              tactileAudio.playClimaxExplosion(1.45);
-            }
-
-            const expT = (elapsed - 7000) / (duration - 7000);
-            this._applyRumble((1 - expT) * 34);
-
-            // Blinding white -> crimson-rose detonation
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, w, h);
-
-            const coreR = Math.max(10, fullSpan * 0.75 * expT);
-            const coreGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, coreR);
-            coreGrad.addColorStop(0, '#ffffff');
-            coreGrad.addColorStop(0.55, 'rgba(255, 228, 230, 0.92)');
-            coreGrad.addColorStop(1, 'rgba(244, 63, 94, 0.85)');
-            ctx.fillStyle = coreGrad;
-            ctx.fillRect(0, 0, w, h);
-
-            // Triple expanding shockwave rings
-            [1, 0.75, 0.5].forEach((mult, idx) => {
-              const r = Math.max(6, expT * fullSpan * 0.85 * mult);
-              ctx.strokeStyle = `rgba(244, 63, 94, ${(1 - expT) * (0.9 - idx * 0.2)})`;
-              ctx.lineWidth = (12 - idx * 3) * (1 - expT);
-              ctx.beginPath();
-              ctx.arc(cx, cy, r, 0, Math.PI * 2);
-              ctx.stroke();
-            });
+          // Phase 4: detonation, held for a split second until the bass drop is really playing
+          if (!sfxFired && elapsed >= climaxAt - 130) {
+            sfxFired = true;
+            if (hooks.fire) hooks.fire();
+          }
+          const soundReady = !hooks.isLive || hooks.isLive();
+          if (!detonatedAt && sfxFired && ((soundReady && elapsed >= climaxAt - 40) || elapsed >= climaxAt + 500)) {
+            detonatedAt = elapsed;
+            tactileAudio.playClimaxExplosion(1.45);
+            tactileAudio.playBassDrop();
+            if (hooks.reveal) hooks.reveal();
           }
 
-          if (elapsed < duration) {
+          if (detonatedAt) {
+            const t = (elapsed - detonatedAt) / 1000;
+            explosion(ctx, t);
+            this._explosionShake(t);
+            const left = blastMs - (elapsed - detonatedAt);
+            this.overlay.style.opacity = String(Math.max(0, Math.min(1, left / 300)));
+          }
+
+          if (!detonatedAt || elapsed - detonatedAt < blastMs) {
             this.rafId = requestAnimationFrame(loop);
           } else {
             this.stop();
@@ -2147,6 +2608,11 @@
       guaranteedRarityId: null,
       guaranteedSongId: null,
       rollAllNext: false,
+      instaRoll: false,
+      forceLocked: false, // true = forced pick stays until tapped off
+      rollQueue: [],      // predetermined upcoming rolls (preloaded)
+      sfxStarted: false,
+      revealedAt: 0,
       rollPhase: 'IDLE', // 'IDLE' | 'ROLLING_RARITY' | 'CUTSCENE' | 'RARITY_REVEALED' | 'ROLLING_SONG' | 'CARD_REVEALED'
       sfxLocked: false,
       currentRarity: null,
@@ -2226,7 +2692,13 @@
       adminRarityList: document.getElementById('adminRarityList'),
       adminSongSearchInput: document.getElementById('adminSongSearchInput'),
       adminSongList: document.getElementById('adminSongList'),
-      adminCloseBtn: document.getElementById('adminCloseBtn')
+      adminCloseBtn: document.getElementById('adminCloseBtn'),
+      adminInstaBtn: document.getElementById('adminInstaBtn'),
+      cardLoadingSpinner: document.getElementById('cardLoadingSpinner'),
+      kbSheet: document.getElementById('kbSheet'),
+      kbTitle: document.getElementById('kbTitle'),
+      kbKeys: document.getElementById('kbKeys'),
+      kbCloseBtn: document.getElementById('kbCloseBtn')
     };
 
     const cutsceneDirector = new CutsceneDirector(dom.cutsceneOverlay, dom.cutsceneCanvas, dom.appRoot);
@@ -2397,6 +2869,87 @@
       return RARITIES[0];
     }
 
+    // Decide one roll. A forced pick applies to the next roll (or every roll if locked).
+    function pickRoll(isNext) {
+      const useForce = appState.forceLocked || isNext;
+      const randomSong = (r) => r.songs[Math.floor(Math.random() * r.songs.length)];
+
+      if (useForce && appState.guaranteedSongId) {
+        for (const r of RARITIES) {
+          const found = r.songs.find((s) => s.id === appState.guaranteedSongId);
+          if (found) return { rarity: r, song: found, forced: true };
+        }
+      }
+      if (useForce && appState.guaranteedRarityId) {
+        const r = RARITIES.find((x) => x.id === appState.guaranteedRarityId);
+        if (r) return { rarity: r, song: randomSong(r), forced: true };
+      }
+      const rarity = rollWeightedRarity();
+      return { rarity, song: randomSong(rarity), forced: false };
+    }
+
+    // Predetermine upcoming rolls and buffer their songs before they're needed
+    function fillRollQueue(size) {
+      while (appState.rollQueue.length < size) {
+        appState.rollQueue.push(pickRoll(appState.rollQueue.length === 0));
+      }
+      syncPreload();
+    }
+
+    function syncPreload() {
+      const wanted = appState.rollQueue.map((q) => q.song);
+      const cardShowing = appState.rollPhase !== 'IDLE' && appState.currentSong;
+      if (cardShowing) wanted.unshift(appState.currentSong);
+      if (appState.rollAllNext) {
+        const last = RARITIES[RARITIES.length - 1].songs;
+        wanted.splice(cardShowing ? 1 : 0, 0, last[last.length - 1]);
+      }
+      ytAudio.preloadSongs(wanted);
+    }
+
+    // Admin settings changed: throw away the old predictions and pick again
+    let replanTimer = null;
+    function replanRolls() {
+      clearTimeout(replanTimer);
+      replanTimer = null;
+      const size = Math.max(1, appState.rollQueue.length);
+      appState.rollQueue = [];
+      fillRollQueue(size);
+    }
+
+    function scheduleReplan() {
+      clearTimeout(replanTimer);
+      replanTimer = setTimeout(replanRolls, 600);
+    }
+
+    function takeNextRoll() {
+      if (replanTimer) replanRolls();
+      const next = appState.rollQueue.shift() || pickRoll(true);
+      // One-time force is used up; a locked one stays selected
+      if (next.forced && !appState.forceLocked) {
+        appState.guaranteedSongId = null;
+        appState.guaranteedRarityId = null;
+        renderAdminLists();
+      }
+      return next;
+    }
+
+    function showRollingStage() {
+      dom.stateIdle.classList.add('hidden');
+      dom.stateCardResult.classList.add('hidden');
+      dom.rerollThumbSpace.classList.add('hidden');
+      dom.tapContinueBtn.classList.add('hidden');
+      dom.stateRolling.classList.remove('hidden');
+      dom.stateRolling.classList.add('flex');
+    }
+
+    function unlockSong(song) {
+      if (!discoveredSongs.has(song.id)) {
+        discoveredSongs.add(song.id);
+        persistCollection();
+      }
+    }
+
     function runRollAllSequence() {
       const allEntries = RARITIES.flatMap((r) => r.songs.map((s) => ({ rarity: r, song: s })));
       if (!allEntries.length) return;
@@ -2404,12 +2957,18 @@
       appState.rollPhase = 'ROLLING_SONG';
       appState.sfxLocked = false;
 
-      dom.stateIdle.classList.add('hidden');
-      dom.stateCardResult.classList.add('hidden');
-      dom.rerollThumbSpace.classList.add('hidden');
-      dom.tapContinueBtn.classList.add('hidden');
-      dom.stateRolling.classList.remove('hidden');
-      dom.stateRolling.classList.add('flex');
+      if (appState.instaRoll) {
+        const last = allEntries[allEntries.length - 1];
+        appState.isNewDiscovery = !discoveredSongs.has(last.song.id);
+        allEntries.forEach((entry) => unlockSong(entry.song));
+        appState.currentRarity = last.rarity;
+        appState.currentSong = last.song;
+        dom.ambientScreenShade.style.background = last.rarity.ambientBg;
+        revealCardOnDownbeat();
+        return;
+      }
+
+      showRollingStage();
 
       let idx = 0;
       const stepMs = 220;
@@ -2417,10 +2976,7 @@
       const stepRollAll = () => {
         const entry = allEntries[idx];
         const wasNew = !discoveredSongs.has(entry.song.id);
-        if (wasNew) {
-          discoveredSongs.add(entry.song.id);
-          persistCollection();
-        }
+        unlockSong(entry.song);
 
         appState.currentRarity = entry.rarity;
         appState.currentSong = entry.song;
@@ -2442,7 +2998,6 @@
         if (idx < allEntries.length) {
           addTimer(stepRollAll, stepMs);
         } else {
-          ytAudio.prepareSongForeshadow(entry.song);
           addTimer(() => {
             revealCardOnDownbeat();
           }, 420);
@@ -2457,8 +3012,10 @@
       clearTimers();
       ytAudio.stopCardSongPlayback();
       ytAudio.stopLogPreview(false);
+      ytAudio.stopAllSfx();
       tactileAudio.init();
       ytAudio.unlockOnUserGesture();
+      appState.sfxStarted = false;
 
       // If "Roll All" was armed for the next roll, roll every single song in the game automatically
       if (appState.rollAllNext) {
@@ -2468,29 +3025,7 @@
         return;
       }
 
-      let chosenRarity = null;
-      let chosenSong = null;
-
-      if (appState.guaranteedSongId) {
-        for (const r of RARITIES) {
-          const found = r.songs.find((s) => s.id === appState.guaranteedSongId);
-          if (found) {
-            chosenRarity = r;
-            chosenSong = found;
-            break;
-          }
-        }
-        appState.guaranteedSongId = null;
-        renderAdminLists();
-      } else if (appState.guaranteedRarityId) {
-        chosenRarity = RARITIES.find((r) => r.id === appState.guaranteedRarityId) || rollWeightedRarity();
-        chosenSong = chosenRarity.songs[Math.floor(Math.random() * chosenRarity.songs.length)];
-        appState.guaranteedRarityId = null;
-        renderAdminLists();
-      } else {
-        chosenRarity = rollWeightedRarity();
-        chosenSong = chosenRarity.songs[Math.floor(Math.random() * chosenRarity.songs.length)];
-      }
+      const { rarity: chosenRarity, song: chosenSong } = takeNextRoll();
 
       appState.currentRarity = chosenRarity;
       appState.currentSong = chosenSong;
@@ -2498,13 +3033,21 @@
       appState.rollPhase = 'ROLLING_RARITY';
       appState.sfxLocked = false;
 
+      // Current song + the next one are buffering from this moment
+      fillRollQueue(1);
+
+      if (appState.instaRoll) {
+        if (chosenRarity.isRare) {
+          showRollingStage();
+          showRarityDisplay(chosenRarity);
+        } else {
+          revealCardOnDownbeat();
+        }
+        return;
+      }
+
       // UI Reset to Rolling Ticker
-      dom.stateIdle.classList.add('hidden');
-      dom.stateCardResult.classList.add('hidden');
-      dom.rerollThumbSpace.classList.add('hidden');
-      dom.tapContinueBtn.classList.add('hidden');
-      dom.stateRolling.classList.remove('hidden');
-      dom.stateRolling.classList.add('flex');
+      showRollingStage();
 
       dom.tickerBox.style.borderColor = 'rgba(255,255,255,0.12)';
       dom.tickerBox.style.boxShadow = 'none';
@@ -2528,22 +3071,56 @@
     }
 
     function handleRarityRolled(rarity) {
-      if (rarity.isRare) {
+      if (rarity.isRare && !appState.instaRoll) {
         // Play bespoke rare cutscene -> bursts directly into the RARITY display!
         appState.rollPhase = 'CUTSCENE';
+        const hooks = rarity.id === 'cracked' ? {} : {
+          fire: () => startRareSfx(rarity),
+          isLive: () => ytAudio.isLeadSfxLive(rarity.id),
+          reveal: () => paintRarity(rarity)
+        };
         cutsceneDirector.play(rarity.id, () => {
           showRarityDisplay(rarity);
-        });
+        }, hooks);
       } else {
         showRarityDisplay(rarity);
       }
     }
 
-    function showRarityDisplay(rarity) {
-      appState.rollPhase = 'RARITY_REVEALED';
+    // Rare SFX: the continue button stays locked until they finish
+    function startRareSfx(rarity) {
+      appState.sfxStarted = true;
+      appState.sfxLocked = true;
+      ytAudio.playRarityMemeSfx(rarity.id, () => {
+        appState.sfxLocked = false;
+        if (appState.rollPhase === 'RARITY_REVEALED') {
+          dom.tapContinueBtn.classList.remove('hidden');
+          tactileAudio.playTick(840, 0.07);
+        }
+      });
+    }
 
+    function paintRarity(rarity) {
       // Shift ambient screen color to a shade of the rolled rarity
       dom.ambientScreenShade.style.background = rarity.ambientBg;
+      dom.tickerMainText.textContent = rarity.name;
+      dom.tickerMainText.style.color = rarity.colorHex;
+      dom.tickerChanceText.textContent = `${rarity.chance}%`;
+      dom.tickerBox.style.borderColor = rarity.colorHex;
+      dom.tickerBox.style.boxShadow = `0 0 55px -12px ${rarity.colorHex}77`;
+    }
+
+    function showRarityDisplay(rarity) {
+      appState.rollPhase = 'RARITY_REVEALED';
+      paintRarity(rarity);
+      dom.appRoot.classList.remove('animate-shake', 'animate-heavy-shake');
+
+      // Instaroll: no SFX, no lock, continue straight away
+      if (appState.instaRoll) {
+        appState.sfxLocked = false;
+        dom.tapContinueBtn.classList.remove('hidden');
+        return;
+      }
 
       // Trigger post-explosion screen rumble & flash when emerging from a rare cutscene
       if (rarity.isRare) {
@@ -2551,7 +3128,6 @@
         dom.beatFlash.style.opacity = '0.5';
         setTimeout(() => { dom.beatFlash.style.opacity = '0'; }, 180);
 
-        dom.appRoot.classList.remove('animate-shake', 'animate-heavy-shake');
         void dom.appRoot.offsetWidth;
         dom.appRoot.classList.add('animate-heavy-shake');
 
@@ -2562,13 +3138,6 @@
         setTimeout(() => ring.remove(), 800);
       }
 
-      // Display rolled rarity cleanly
-      dom.tickerMainText.textContent = rarity.name;
-      dom.tickerMainText.style.color = rarity.colorHex;
-      dom.tickerChanceText.textContent = `${rarity.chance}%`;
-      dom.tickerBox.style.borderColor = rarity.colorHex;
-      dom.tickerBox.style.boxShadow = `0 0 55px -12px ${rarity.colorHex}77`;
-
       // Hide continue button initially
       dom.tapContinueBtn.classList.add('hidden');
 
@@ -2578,30 +3147,26 @@
         addTimer(() => {
           startSongRollStage();
         }, 700);
-      } else {
-        // Rare tiers ("Cracked", "Alpha", "BALR"): pause and lock continuation until meme SFX completes!
-        appState.sfxLocked = true;
-        ytAudio.playRarityMemeSfx(rarity.id, () => {
-          appState.sfxLocked = false;
-          if (appState.rollPhase === 'RARITY_REVEALED') {
-            dom.tapContinueBtn.classList.remove('hidden');
-            tactileAudio.playTick(840, 0.07);
-          }
-        });
+      } else if (!appState.sfxStarted) {
+        startRareSfx(rarity);
+      } else if (!appState.sfxLocked) {
+        dom.tapContinueBtn.classList.remove('hidden');
       }
     }
 
     function startSongRollStage() {
       appState.rollPhase = 'ROLLING_SONG';
       const rarity = appState.currentRarity;
-      const song = appState.currentSong;
 
       dom.tapContinueBtn.classList.add('hidden');
 
-      // Start ultra-subtle low-volume foreshadowing (~4%) right before the downbeat drop
-      ytAudio.prepareSongForeshadow(song);
+      if (appState.instaRoll) {
+        ytAudio.stopAllSfx();
+        revealCardOnDownbeat();
+        return;
+      }
 
-      // Cycle songs in the rarity pool for 2.1s leading right into the downbeat drop
+      // Cycle songs in the rarity pool for 2.1s, then the song starts with the card
       let cycle = 0;
       const totalCycles = 20;
       const songIv = setInterval(() => {
@@ -2622,34 +3187,40 @@
 
     function revealCardOnDownbeat() {
       appState.rollPhase = 'CARD_REVEALED';
+      appState.revealedAt = performance.now();
       const rarity = appState.currentRarity;
       const song = appState.currentSong;
 
       // Save unlocked song to Log
-      if (!discoveredSongs.has(song.id)) {
-        discoveredSongs.add(song.id);
-        persistCollection();
-      }
+      unlockSong(song);
 
-      // Slam real YouTube song audio to 100% volume on the exact downbeat!
-      ytAudio.unleashSongDrop();
+      // Real YouTube song audio starts at 100% right on the downbeat
+      ytAudio.playCardSong(song);
 
-      // Synchronized Screen Flash, Shockwave & Impact Shake
-      dom.beatFlash.style.backgroundColor = rarity.colorHex;
-      dom.beatFlash.style.opacity = '0.42';
-      setTimeout(() => { dom.beatFlash.style.opacity = '0'; }, 130);
+      // Once this one is up, line up the roll after next as well
+      fillRollQueue(2);
 
       dom.appRoot.classList.remove('animate-shake', 'animate-heavy-shake');
-      void dom.appRoot.offsetWidth;
-      dom.appRoot.classList.add(rarity.isRare ? 'animate-heavy-shake' : 'animate-shake');
+      if (!appState.instaRoll) {
+        // Synchronized Screen Flash, Shockwave & Impact Shake
+        dom.beatFlash.style.backgroundColor = rarity.colorHex;
+        dom.beatFlash.style.opacity = '0.42';
+        setTimeout(() => { dom.beatFlash.style.opacity = '0'; }, 130);
 
-      const ring = document.createElement('div');
-      ring.className = 'animate-shockwave absolute w-44 h-44 rounded-full border-4 pointer-events-none';
-      ring.style.borderColor = rarity.colorHex;
-      dom.shockwaveContainer.appendChild(ring);
-      setTimeout(() => ring.remove(), 800);
+        void dom.appRoot.offsetWidth;
+        dom.appRoot.classList.add(rarity.isRare ? 'animate-heavy-shake' : 'animate-shake');
 
-      // Reveal minimal 3D tiltable song card & bottom thumb reroll space
+        const ring = document.createElement('div');
+        ring.className = 'animate-shockwave absolute w-44 h-44 rounded-full border-4 pointer-events-none';
+        ring.style.borderColor = rarity.colorHex;
+        dom.shockwaveContainer.appendChild(ring);
+        setTimeout(() => ring.remove(), 800);
+      } else {
+        dom.ambientScreenShade.style.background = rarity.ambientBg;
+      }
+
+      // Reveal minimal 3D tiltable song card & bottom reroll hint
+      dom.stateIdle.classList.add('hidden');
       dom.stateRolling.classList.add('hidden');
       dom.stateRolling.classList.remove('flex');
       dom.stateCardResult.classList.remove('hidden');
@@ -2680,7 +3251,7 @@
       }
 
       dom.cardSongTitle.textContent = song.title;
-      setPlayPauseIcons(true);
+      setCardButtonState(ytAudio.cardState());
     }
 
     function setPlayPauseIcons(playing) {
@@ -2693,32 +3264,57 @@
       }
     }
 
+    // Center button: loading spinner until the song is actually playing
+    function setCardButtonState(state) {
+      const loading = state === 'loading';
+      dom.cardLoadingSpinner.classList.toggle('hidden', !loading);
+      dom.cardPlayPauseBtn.classList.toggle('hidden', loading);
+      if (!loading) setPlayPauseIcons(state === 'playing');
+    }
+    ytAudio.onCardState = setCardButtonState;
+
     // Roll Tab Interactions
+    let revealingEvent = null;
+
+    function continueFromRarity(e) {
+      if (appState.rollPhase !== 'RARITY_REVEALED' || appState.sfxLocked) return;
+      revealingEvent = e;
+      tactileAudio.playTick(880, 0.08);
+      startSongRollStage();
+    }
+
     dom.rollCenterStage.addEventListener('click', (e) => {
       ytAudio.unlockOnUserGesture();
       if (appState.rollPhase === 'IDLE') {
+        revealingEvent = e;
         beginRollSequence();
-      } else if (appState.rollPhase === 'RARITY_REVEALED' && !appState.sfxLocked) {
-        tactileAudio.playTick(880, 0.08);
-        startSongRollStage();
+      } else {
+        continueFromRarity(e);
       }
     });
 
     dom.tapContinueBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       ytAudio.unlockOnUserGesture();
-      if (appState.rollPhase === 'RARITY_REVEALED' && !appState.sfxLocked) {
-        tactileAudio.playTick(880, 0.08);
-        startSongRollStage();
-      }
+      continueFromRarity(e);
     });
 
-    dom.rerollThumbSpace.addEventListener('click', () => {
+    // Tap anywhere on the Roll screen to reroll, except on the card
+    let tapStart = { x: 0, y: 0, onCard: false };
+    dom.tabRoll.addEventListener('pointerdown', (e) => {
+      tapStart = { x: e.clientX, y: e.clientY, onCard: !!e.target.closest('#songCard3D') };
+    });
+
+    dom.tabRoll.addEventListener('click', (e) => {
       ytAudio.unlockOnUserGesture();
-      if (appState.rollPhase === 'CARD_REVEALED') {
-        tactileAudio.playTick(720, 0.07);
-        beginRollSequence();
-      }
+      if (appState.rollPhase !== 'CARD_REVEALED' || appState.activeTab !== 0) return;
+      if (e === revealingEvent) return; // the tap that opened this card
+      if (tapStart.onCard || e.target.closest('#songCard3D')) return;
+      if (Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 12) return; // swipe
+      if (!appState.instaRoll && performance.now() - appState.revealedAt < 350) return;
+      revealingEvent = e;
+      tactileAudio.playTick(720, 0.07);
+      beginRollSequence();
     });
 
     dom.cardPlayPauseBtn.addEventListener('click', (e) => {
@@ -2726,8 +3322,178 @@
       ytAudio.unlockOnUserGesture();
       const nowPlaying = ytAudio.toggleCardPlayPause();
       tactileAudio.playTick(nowPlaying ? 800 : 540, 0.07);
-      setPlayPauseIcons(nowPlaying);
+      setCardButtonState(ytAudio.cardState());
     });
+
+    /**
+     * =========================================================================
+     * 8b. CUSTOM KEYPAD & KEYBOARD (the phone keyboard never opens)
+     * =========================================================================
+     */
+    const kbState = { input: null, shift: false, symbols: false, fresh: false, swallowClick: false };
+
+    function kbType(key) {
+      const input = kbState.input;
+      if (!input) return;
+      const isMultiplier = input === dom.adminMultiplierInput;
+      let value = input.value;
+
+      if (key === 'enter') {
+        if (input === dom.adminPasscodeInput) attemptPasscodeUnlock();
+        else closeKeyboard();
+        return;
+      }
+      if (key === 'back') {
+        value = kbState.fresh ? '' : value.slice(0, -1);
+      } else {
+        // The first key typed into the multiplier replaces the old number
+        if (kbState.fresh) value = '';
+        if (isMultiplier && key === '.' && value.includes('.')) return;
+        const max = isMultiplier ? 7 : (input.maxLength > 0 ? input.maxLength : 40);
+        if (value.length >= max) return;
+        value += key;
+      }
+      kbState.fresh = false;
+      input.value = value;
+      input.scrollLeft = input.scrollWidth;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      tactileAudio.playTick(700, 0.03);
+    }
+
+    function renderKeyboard() {
+      const input = kbState.input;
+      dom.kbKeys.innerHTML = '';
+      let rows;
+
+      if (input === dom.adminSongSearchInput) {
+        dom.kbTitle.textContent = 'Search';
+        if (kbState.symbols) {
+          rows = [
+            '1234567890'.split(''),
+            ['-', '!', '(', ')', "'", '&', '.', ',', '?'],
+            ['back'],
+            ['abc', 'space', 'enter']
+          ];
+        } else {
+          const cased = (str) => str.split('').map((c) => (kbState.shift ? c.toUpperCase() : c));
+          rows = [cased('qwertyuiop'), cased('asdfghjkl'), ['shift', ...cased('zxcvbnm'), 'back'], ['123', 'space', 'enter']];
+        }
+      } else {
+        const isPass = input === dom.adminPasscodeInput;
+        dom.kbTitle.textContent = isPass ? 'Passcode' : 'Luck multiplier';
+        rows = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], [isPass ? 'enter' : '.', '0', 'back']];
+      }
+
+      const labels = { back: '⌫', shift: '⇧', space: 'space', enter: 'Done', '123': '123', abc: 'ABC' };
+      const grow = { space: 5, enter: 2, '123': 2, abc: 2, shift: 1.4, back: 1.4 };
+      const isText = input === dom.adminSongSearchInput;
+
+      rows.forEach((row, rowIndex) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'flex-1 min-h-0 flex justify-center gap-1.5';
+        if (isText && rowIndex === 1 && !kbState.symbols) rowEl.style.padding = '0 5%';
+
+        row.forEach((key) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const special = key.length > 1;
+          btn.className = `kb-key ${special ? 'kb-alt text-sm' : 'text-xl'}`;
+          if (key === 'shift' && kbState.shift) btn.classList.add('!bg-white', '!text-zinc-950');
+          btn.style.flex = `${isText ? (grow[key] || 1) : 1} 1 0%`;
+          btn.textContent = key === 'enter' && input === dom.adminPasscodeInput ? 'Enter' : (labels[key] || key);
+          btn.dataset.key = key;
+
+          const press = () => {
+            if (key === 'shift') { kbState.shift = !kbState.shift; renderKeyboard(); return; }
+            if (key === '123' || key === 'abc') { kbState.symbols = key === '123'; renderKeyboard(); return; }
+            kbType(key === 'space' ? ' ' : key);
+            if (kbState.shift && !special) { kbState.shift = false; renderKeyboard(); }
+          };
+
+          if (key === 'enter') {
+            // click (not pointerdown) so closing can't tap whatever is underneath
+            btn.addEventListener('click', press);
+          } else {
+            btn.addEventListener('pointerdown', (e) => { e.preventDefault(); press(); });
+          }
+          rowEl.appendChild(btn);
+        });
+        dom.kbKeys.appendChild(rowEl);
+      });
+    }
+
+    // The multiplier box keeps its highlight on the surrounding pill
+    const kbRing = (input) => (input === dom.adminMultiplierInput ? input.parentElement : input);
+
+    function openKeyboard(input) {
+      if (dom.adminDropdownPanel.classList.contains('hidden')) return;
+      if (kbState.input) kbRing(kbState.input).classList.remove('kb-target');
+      kbState.input = input;
+      kbState.shift = false;
+      kbState.symbols = false;
+      kbState.fresh = input === dom.adminMultiplierInput;
+      kbRing(input).classList.add('kb-target');
+      renderKeyboard();
+      dom.kbSheet.classList.remove('hidden');
+    }
+
+    function closeKeyboard() {
+      if (kbState.input) {
+        kbRing(kbState.input).classList.remove('kb-target');
+        if (kbState.input === dom.adminMultiplierInput) {
+          kbState.input.value = String(appState.luckMultiplier);
+        }
+        kbState.input.blur();
+      }
+      kbState.input = null;
+      dom.kbSheet.classList.add('hidden');
+    }
+
+    [dom.adminPasscodeInput, dom.adminMultiplierInput, dom.adminSongSearchInput].forEach((input) => {
+      input.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openKeyboard(input);
+      });
+    });
+
+    dom.kbCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeKeyboard();
+    });
+
+    // Tapping anywhere else closes it; that tap won't also roll or reroll
+    document.addEventListener('pointerdown', (e) => {
+      kbState.swallowClick = false;
+      const input = kbState.input;
+      if (!input || e.target === input || e.target.closest('#kbSheet')) return;
+      // Keep it open while picking from the search results
+      if (input === dom.adminSongSearchInput && e.target.closest('#adminSongList')) return;
+      closeKeyboard();
+      if (!e.target.closest('#adminDropdownPanel') && !e.target.closest('header')) {
+        kbState.swallowClick = true;
+      }
+    }, true);
+
+    document.addEventListener('click', (e) => {
+      if (!kbState.swallowClick) return;
+      kbState.swallowClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
+
+    // Physical keyboards (PC) still type into the same boxes
+    document.addEventListener('keydown', (e) => {
+      if (!kbState.input || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') closeKeyboard();
+      else if (e.key === 'Enter') kbType('enter');
+      else if (e.key === 'Backspace') kbType('back');
+      else if (e.key.length === 1) {
+        if (kbState.input !== dom.adminSongSearchInput && !/[0-9.]/.test(e.key)) return;
+        kbType(e.key);
+      } else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
 
     /**
      * =========================================================================
@@ -3024,28 +3790,61 @@
       }
     }
 
+    function updateInstaButtonUI() {
+      const on = appState.instaRoll;
+      dom.adminInstaBtn.textContent = on ? 'Instaroll: On ✓' : 'Instaroll: Off';
+      ['bg-emerald-500/25', 'border-emerald-400/60', 'text-emerald-200'].forEach((c) => dom.adminInstaBtn.classList.toggle(c, on));
+      ['bg-zinc-900', 'border-white/15', 'text-zinc-200'].forEach((c) => dom.adminInstaBtn.classList.toggle(c, !on));
+    }
+
+    // Tap: force next roll once. Tap again: locked on every roll. Tap again: off.
+    function cycleForced(kind, id) {
+      const key = kind === 'song' ? 'guaranteedSongId' : 'guaranteedRarityId';
+      if (appState[key] !== id) {
+        appState.guaranteedSongId = null;
+        appState.guaranteedRarityId = null;
+        appState[key] = id;
+        appState.forceLocked = false;
+      } else if (!appState.forceLocked) {
+        appState.forceLocked = true;
+      } else {
+        appState[key] = null;
+        appState.forceLocked = false;
+      }
+      tactileAudio.playTick(appState.forceLocked ? 920 : 760, 0.05);
+      renderAdminLists();
+      replanRolls();
+    }
+
+    function forcedMark(selected) {
+      if (!selected) return '';
+      return appState.forceLocked
+        ? '<span class="text-[13px] leading-none text-amber-300 font-black shrink-0">∞</span>'
+        : '<span class="text-[9px] text-white font-black shrink-0">✓</span>';
+    }
+
+    function forcedClass(selected, idle) {
+      if (!selected) return idle;
+      return appState.forceLocked ? 'bg-amber-500/25 text-white ring-1 ring-amber-300' : 'bg-white/20 text-white ring-1 ring-white/50';
+    }
+
     function renderAdminLists() {
       // 1. Scrollable Rarity List
+      const rarityScroll = dom.adminRarityList.scrollTop;
+      const songScroll = dom.adminSongList.scrollTop;
       dom.adminRarityList.innerHTML = '';
       RARITIES.forEach((r) => {
         const selected = appState.guaranteedRarityId === r.id;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `w-full px-2 py-1 rounded-lg text-left text-[11px] font-extrabold flex items-center justify-between transition ${
-          selected ? 'bg-white/20 ring-1 ring-white/50' : 'hover:bg-white/10'
-        }`;
+        btn.className = `w-full px-2 py-1 rounded-lg text-left text-[11px] font-extrabold flex items-center justify-between transition ${forcedClass(selected, 'hover:bg-white/10')}`;
         btn.innerHTML = `
           <span style="color: ${r.colorHex}" class="truncate">${r.name}</span>
-          ${selected ? '<span class="text-[9px] text-white font-black">✓</span>' : ''}
+          ${forcedMark(selected)}
         `;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          appState.guaranteedRarityId = selected ? null : r.id;
-          if (appState.guaranteedRarityId) {
-            appState.guaranteedSongId = null;
-          }
-          tactileAudio.playTick(760, 0.05);
-          renderAdminLists();
+          cycleForced('rarity', r.id);
         });
         dom.adminRarityList.appendChild(btn);
       });
@@ -3060,28 +3859,23 @@
           const selected = appState.guaranteedSongId === s.id;
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = `w-full px-2 py-1 rounded-lg text-left text-[11px] font-bold flex items-center justify-between gap-1.5 transition ${
-            selected ? 'bg-white/20 text-white ring-1 ring-white/50' : 'text-zinc-300 hover:bg-white/10'
-          }`;
+          btn.className = `w-full px-2 py-1 rounded-lg text-left text-[11px] font-bold flex items-center justify-between gap-1.5 transition ${forcedClass(selected, 'text-zinc-300 hover:bg-white/10')}`;
           btn.innerHTML = `
             <span class="flex items-center gap-1.5 min-w-0">
               <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color: ${r.colorHex}"></span>
               <span class="truncate">${s.title}</span>
             </span>
-            ${selected ? '<span class="text-[9px] text-white font-black shrink-0">✓</span>' : ''}
+            ${forcedMark(selected)}
           `;
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
-            appState.guaranteedSongId = selected ? null : s.id;
-            if (appState.guaranteedSongId) {
-              appState.guaranteedRarityId = null;
-            }
-            tactileAudio.playTick(820, 0.05);
-            renderAdminLists();
+            cycleForced('song', s.id);
           });
           dom.adminSongList.appendChild(btn);
         });
       });
+      dom.adminRarityList.scrollTop = rarityScroll;
+      dom.adminSongList.scrollTop = songScroll;
     }
 
     function unlockAdminPanel() {
@@ -3090,7 +3884,9 @@
       dom.adminPasscodeView.classList.add('hidden');
       dom.adminControlsView.classList.remove('hidden');
       dom.adminMultiplierInput.value = String(appState.luckMultiplier);
+      closeKeyboard();
       updateRollAllButtonUI();
+      updateInstaButtonUI();
       renderAdminLists();
       tactileAudio.playTick(920, 0.07);
     }
@@ -3117,7 +3913,7 @@
         dom.adminControlsView.classList.add('hidden');
         dom.adminPasscodeError.classList.add('hidden');
         dom.adminPasscodeInput.value = '';
-        setTimeout(() => dom.adminPasscodeInput.focus(), 30);
+        setTimeout(() => openKeyboard(dom.adminPasscodeInput), 30);
       }
       tactileAudio.playTick(680, 0.06);
     });
@@ -3149,6 +3945,7 @@
         appState.luckMultiplier = 1;
       }
       updateLuckBadgeUI();
+      scheduleReplan();
     });
 
     dom.adminSongSearchInput.addEventListener('input', () => {
@@ -3160,11 +3957,20 @@
       appState.rollAllNext = !appState.rollAllNext;
       updateRollAllButtonUI();
       tactileAudio.playTick(appState.rollAllNext ? 880 : 520, 0.06);
+      syncPreload(); // Roll All ends on the last song: buffer it now
+    });
+
+    dom.adminInstaBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      appState.instaRoll = !appState.instaRoll;
+      updateInstaButtonUI();
+      tactileAudio.playTick(appState.instaRoll ? 880 : 520, 0.06);
     });
 
     dom.adminCloseBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       dom.adminDropdownPanel.classList.add('hidden');
+      closeKeyboard();
       tactileAudio.playTick(500, 0.05);
     });
 
@@ -3186,6 +3992,7 @@
     window.addEventListener('load', () => {
       renderLogCards(0, false);
       syncTopTabButtons();
+      fillRollQueue(2); // preload the first two rolls before the first tap
     });
   </script>
 </body>
