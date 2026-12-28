@@ -1,0 +1,3192 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>BALRNG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #060608;
+      color: #fafafa;
+      font-family: 'Inter', sans-serif;
+      touch-action: none;
+    }
+
+    .font-display {
+      font-family: 'Space Grotesk', sans-serif;
+    }
+
+    /* 3D Card Tilt & Specular Sheen */
+    .perspective-stage {
+      perspective: 1100px;
+    }
+
+    .card-3d {
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.1s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s ease;
+    }
+
+    .card-3d.is-springing {
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.45s ease;
+    }
+
+    .specular-glare {
+      background: radial-gradient(
+        circle at var(--glare-x, 50%) var(--glare-y, 50%),
+        rgba(255, 255, 255, 0.26) 0%,
+        rgba(255, 255, 255, 0.05) 38%,
+        transparent 72%
+      );
+      mix-blend-mode: screen;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .glare-active .specular-glare {
+      opacity: 1;
+    }
+
+    /* Rarity Card Shadow Glows */
+    .glow-ahh { box-shadow: 0 24px 65px -16px rgba(148, 163, 184, 0.24), 0 0 0 1px rgba(148, 163, 184, 0.28); }
+    .glow-mid { box-shadow: 0 24px 70px -14px rgba(16, 185, 129, 0.34), 0 0 0 1px rgba(16, 185, 129, 0.4); }
+    .glow-cracked { box-shadow: 0 26px 80px -12px rgba(34, 211, 238, 0.46), 0 0 0 1.5px rgba(34, 211, 238, 0.58); }
+    .glow-alpha { box-shadow: 0 28px 90px -10px rgba(245, 158, 11, 0.52), 0 0 0 1.5px rgba(251, 191, 36, 0.68); }
+    .glow-balr { box-shadow: 0 30px 100px -8px rgba(244, 63, 94, 0.6), 0 0 40px rgba(251, 113, 133, 0.32), 0 0 0 2px rgba(251, 113, 133, 0.82); }
+
+    /* Screen Shake Animations */
+    @keyframes impactShake {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      15% { transform: translate3d(-8px, 6px, 0) rotate(-0.9deg); }
+      30% { transform: translate3d(9px, -7px, 0) rotate(1deg); }
+      45% { transform: translate3d(-7px, -4px, 0) rotate(-0.6deg); }
+      60% { transform: translate3d(7px, 5px, 0) rotate(0.7deg); }
+      80% { transform: translate3d(-3px, 2px, 0) rotate(-0.3deg); }
+    }
+    .animate-shake {
+      animation: impactShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes heavyImpactShake {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+      12% { transform: translate3d(-13px, 10px, 0) scale(1.025) rotate(-1.5deg); }
+      26% { transform: translate3d(14px, -11px, 0) scale(1.025) rotate(1.6deg); }
+      42% { transform: translate3d(-11px, -8px, 0) scale(1.015) rotate(-1.1deg); }
+      58% { transform: translate3d(11px, 9px, 0) scale(1.015) rotate(1.2deg); }
+      74% { transform: translate3d(-6px, 4px, 0) rotate(-0.5deg); }
+      88% { transform: translate3d(5px, -3px, 0) rotate(0.4deg); }
+    }
+    .animate-heavy-shake {
+      animation: heavyImpactShake 0.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes subtlePulse {
+      0%, 100% { opacity: 0.55; transform: scale(0.985); }
+      50% { opacity: 1; transform: scale(1.015); }
+    }
+    .animate-soft-pulse {
+      animation: subtlePulse 2.4s ease-in-out infinite;
+    }
+
+    @keyframes shockwaveExpand {
+      0% { transform: scale(0.3); opacity: 0.95; border-width: 5px; }
+      100% { transform: scale(2.5); opacity: 0; border-width: 1px; }
+    }
+    .animate-shockwave {
+      animation: shockwaveExpand 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Visible 1x1x1 Pixel YouTube Player Mounts (1px x 1px, z-index 1, fully visible for mobile audio unlock) */
+    .yt-micro-mount {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 1;
+      visibility: visible;
+      pointer-events: none;
+      overflow: hidden;
+      bottom: 2px;
+      right: 2px;
+      z-index: 1;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .admin-scroll-list {
+      touch-action: pan-y;
+      -webkit-overflow-scrolling: touch;
+    }
+  </style>
+</head>
+<body class="bg-[#060608] text-zinc-100 overflow-hidden select-none">
+
+  <!-- Main Viewport Root -->
+  <div id="appRoot" class="relative w-full h-full overflow-hidden bg-[#060608]">
+
+    <!-- Dynamic Ambient Screen Shade (Shifts to subtle shade of rolled rarity color) -->
+    <div id="ambientScreenShade"
+         class="pointer-events-none absolute inset-0 transition-all duration-1000 opacity-100"
+         style="background: radial-gradient(circle at 50% 44%, rgba(39, 39, 42, 0.28) 0%, rgba(6, 6, 8, 1) 78%);">
+    </div>
+
+    <!-- Minimal Floating Top Bar -->
+    <header class="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 pt-3.5 pb-2 pointer-events-none">
+      <!-- Active Tab Pill ("Roll" / "Log") -->
+      <div class="flex items-center gap-1.5 pointer-events-auto bg-zinc-900/75 border border-white/10 backdrop-blur-md rounded-full p-1 shadow-lg">
+        <button id="topTabRollBtn" class="px-3 py-1 rounded-full text-xs font-bold tracking-wide transition-all bg-white text-zinc-950 shadow">
+          Roll
+        </button>
+        <button id="topTabLogBtn" class="px-3 py-1 rounded-full text-xs font-bold tracking-wide transition-all text-zinc-400 hover:text-white">
+          Log
+        </button>
+      </div>
+
+      <!-- Discreet Corner Luck Toggle ("1x" / "5x") & Audio Mute -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="luckToggleBtn" aria-label="Toggle Luck Multiplier"
+                class="px-2.5 py-1.5 rounded-full bg-zinc-900/75 hover:bg-zinc-800/90 border border-white/10 backdrop-blur-md text-xs font-extrabold tracking-wider text-zinc-300 transition shadow-lg">
+          1x
+        </button>
+
+        <button id="muteBtn" aria-label="Toggle Sound"
+                class="p-2 rounded-full bg-zinc-900/75 hover:bg-zinc-800/90 border border-white/10 backdrop-blur-md text-zinc-300 transition shadow-lg">
+          <svg id="iconSoundOn" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <svg id="iconSoundOff" class="w-4 h-4 hidden text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Non-Intrusive YouTube Error Toast (Displays Error 101 / 150 / 153 details) -->
+    <div id="ytErrorBanner"
+         class="fixed top-14 left-1/2 -translate-x-1/2 z-[60] hidden max-w-[92vw] w-[360px] px-3.5 py-2.5 rounded-2xl bg-rose-950/95 border border-rose-400/50 backdrop-blur-md shadow-2xl flex items-center justify-between gap-2.5 text-left">
+      <div class="min-w-0">
+        <div id="ytErrorTitle" class="text-[11px] font-black uppercase tracking-wider text-rose-200">
+          YouTube Player Error
+        </div>
+        <div id="ytErrorDetail" class="text-xs text-rose-100/90 truncate mt-0.5">
+          Track unavailable
+        </div>
+      </div>
+      <button id="ytErrorCloseBtn" aria-label="Dismiss Error"
+              class="shrink-0 p-1 rounded-lg bg-white/10 hover:bg-white/20 text-rose-100 text-xs font-bold">
+        ✕
+      </button>
+    </div>
+
+    <!-- Passcode-Protected Top-Screen Control Bar (Stays open until X is pressed, even during cutscenes) -->
+    <div id="adminDropdownPanel"
+         class="fixed top-0 left-0 right-0 z-[70] hidden bg-zinc-950/95 border-b border-white/15 backdrop-blur-xl shadow-2xl px-3 py-2.5">
+      <div class="flex items-start justify-between gap-2 max-w-4xl mx-auto">
+
+        <!-- Passcode Entry Gate -->
+        <div id="adminPasscodeView" class="flex-1 min-w-0 flex items-center gap-2 h-8">
+          <input id="adminPasscodeInput"
+                 type="password"
+                 inputmode="numeric"
+                 maxlength="12"
+                 placeholder="Passcode"
+                 class="w-36 sm:w-48 px-3 py-1.5 rounded-xl bg-zinc-900 border border-white/15 text-xs font-bold tracking-widest text-white placeholder-zinc-500 focus:outline-none focus:border-white/40" />
+          <button id="adminPasscodeSubmitBtn"
+                  class="px-3 py-1.5 rounded-xl bg-white text-zinc-950 text-xs font-extrabold tracking-wide hover:bg-zinc-200 active:scale-95 transition">
+            Enter
+          </button>
+          <span id="adminPasscodeError" class="hidden text-[11px] font-bold text-rose-400">Wrong code</span>
+        </div>
+
+        <!-- Unlocked Controls: Multiplier | Rarity Scroll | Searchable Song Scroll | Roll All -->
+        <div id="adminControlsView" class="hidden flex-1 min-w-0 flex items-stretch gap-1.5 sm:gap-2">
+
+          <!-- 1. Custom Rarity Multiplier Input + Roll All Button -->
+          <div class="shrink-0 w-[82px] sm:w-[98px] flex flex-col justify-between gap-1.5">
+            <div class="flex items-center bg-zinc-900 border border-white/15 rounded-xl px-2 py-1">
+              <input id="adminMultiplierInput"
+                     type="number"
+                     min="0.1"
+                     step="any"
+                     value="1"
+                     aria-label="Rarity Multiplier"
+                     class="w-full bg-transparent text-xs font-extrabold text-amber-300 focus:outline-none" />
+              <span class="text-[11px] font-black text-zinc-400 ml-0.5">x</span>
+            </div>
+            <button id="adminRollAllBtn"
+                    class="w-full px-1.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 text-[11px] font-extrabold tracking-tight text-zinc-200 transition active:scale-95 text-center">
+              Roll All
+            </button>
+          </div>
+
+          <!-- 2. Scrollable Rarity Selector (Guarantees Next Rarity) -->
+          <div id="adminRarityList"
+               class="admin-scroll-list shrink-0 w-[90px] sm:w-[114px] h-[68px] overflow-y-auto no-scrollbar rounded-xl bg-zinc-900/90 border border-white/10 p-1 space-y-0.5">
+          </div>
+
+          <!-- 3. Searchable Scrollable Song Selector (Guarantees Next Song) -->
+          <div class="flex-1 min-w-0 flex flex-col justify-between gap-1 h-[68px]">
+            <input id="adminSongSearchInput"
+                   type="text"
+                   placeholder="Search song..."
+                   class="w-full px-2.5 py-1 rounded-lg bg-zinc-900 border border-white/15 text-[11px] font-semibold text-white placeholder-zinc-500 focus:outline-none focus:border-white/40" />
+            <div id="adminSongList"
+                 class="admin-scroll-list flex-1 overflow-y-auto no-scrollbar rounded-lg bg-zinc-900/90 border border-white/10 p-1 space-y-0.5">
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Close Button (Pinned on the right side; only way to close this bar) -->
+        <button id="adminCloseBtn" aria-label="Close Controls"
+                class="shrink-0 w-8 h-8 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/15 flex items-center justify-center text-zinc-300 hover:text-white text-sm font-black transition active:scale-90">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Visible 1x1x1 Pixel YouTube SFX Players -->
+    <div id="ytSfxContainer" class="yt-micro-mount"></div>
+
+    <!-- Full-Screen Bespoke Rare Cutscene Canvas Overlay (Cracked, Alpha, BALR) -->
+    <div id="cutsceneOverlay" class="fixed inset-0 z-50 hidden pointer-events-none bg-transparent">
+      <canvas id="cutsceneCanvas" class="w-full h-full block"></canvas>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VERTICAL INFINITE REELS TRACK (Roll Tab <-> Log Tab)                -->
+    <!-- =================================================================== -->
+    <div id="reelsViewport" class="relative w-full h-full overflow-hidden">
+
+      <!-- =============================================================== -->
+      <!-- TAB 0: ROLL                                                     -->
+      <!-- =============================================================== -->
+      <section id="tabRoll" class="absolute inset-0 w-full h-full flex flex-col justify-between items-center pt-16 pb-5 px-4 will-change-transform">
+
+        <!-- Screen Beat Flash & Shockwave Container -->
+        <div id="beatFlash" class="pointer-events-none fixed inset-0 bg-white opacity-0 transition-opacity duration-300 z-30"></div>
+        <div id="shockwaveContainer" class="pointer-events-none fixed inset-0 flex items-center justify-center z-20 overflow-hidden"></div>
+
+        <!-- Center Interactive Stage -->
+        <div id="rollCenterStage" class="relative flex-1 w-full flex flex-col items-center justify-center z-10">
+
+          <!-- 1. IDLE STATE (Tap anywhere to roll) -->
+          <div id="stateIdle" class="flex flex-col items-center justify-center text-center px-6 cursor-pointer w-full h-full">
+            <div class="relative w-28 h-28 mb-6 flex items-center justify-center">
+              <div class="absolute inset-0 rounded-full border border-white/10 animate-ping opacity-20"></div>
+              <div class="absolute inset-2 rounded-full border border-white/15 animate-soft-pulse"></div>
+              <div class="w-16 h-16 rounded-2xl bg-zinc-900/90 border border-white/15 shadow-2xl flex items-center justify-center">
+                <svg class="w-7 h-7 text-zinc-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                </svg>
+              </div>
+            </div>
+            <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              Tap anywhere to roll
+            </h1>
+          </div>
+
+          <!-- 2. RARITY REVEAL & SONG ROLLING STAGE -->
+          <div id="stateRolling" class="hidden flex-col items-center justify-center text-center px-4 w-full h-full">
+            <div id="tickerBox" class="relative px-9 py-7 rounded-3xl bg-zinc-950/80 border border-white/10 backdrop-blur-xl shadow-2xl min-w-[250px] max-w-[330px] transition-all duration-300">
+              <div id="tickerMainText" class="font-display text-4xl sm:text-5xl font-black tracking-tight text-white">
+                ???
+              </div>
+              <div id="tickerChanceText" class="mt-2 text-xs font-bold uppercase tracking-[0.22em] text-zinc-400">
+                ...
+              </div>
+            </div>
+
+            <!-- Completely hidden during SFX lock; cleanly reveals "Tap here to continue" when unlocked -->
+            <div id="continuePromptContainer" class="mt-10 h-12 flex items-center justify-center">
+              <button id="tapContinueBtn"
+                      class="hidden px-6 py-3 rounded-full bg-white/10 hover:bg-white/15 active:scale-95 border border-white/25 backdrop-blur-md text-xs font-bold uppercase tracking-[0.2em] text-white shadow-xl transition-all animate-soft-pulse">
+                Tap here to continue
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. MINIMAL 3D TILTABLE SONG CARD RESULT -->
+          <div id="stateCardResult" class="hidden perspective-stage w-full flex flex-col items-center justify-center">
+            <div id="songCard3D"
+                 class="card-3d is-springing relative w-[78vw] max-w-[315px] h-[50vh] max-h-[400px] min-h-[310px] rounded-[28px] bg-zinc-950 border border-white/15 p-5 flex flex-col justify-between overflow-hidden cursor-grab active:cursor-grabbing">
+
+              <!-- Blurred Official YouTube Cover Image in Card Background -->
+              <img id="cardCoverBg"
+                   src=""
+                   alt=""
+                   class="pointer-events-none absolute inset-0 w-full h-full object-cover scale-125 blur-xl opacity-55 transition-opacity duration-500" />
+              <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/35 to-black/85"></div>
+
+              <!-- Specular Glare Overlay -->
+              <div class="specular-glare absolute inset-0 rounded-[28px] z-20"></div>
+
+              <!-- Visible 1x1x1 Pixel YouTube Song Player Inside Card -->
+              <div id="cardYtPlayerMount" class="yt-micro-mount"></div>
+
+              <!-- Top Row: Minimal Rarity Pill -->
+              <div class="relative z-10 flex items-center justify-between">
+                <span id="cardRarityPill" class="px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border backdrop-blur-md">
+                  BALR • 2%
+                </span>
+                <span id="cardNewPill" class="hidden px-2.5 py-0.5 rounded-full bg-white text-zinc-950 text-[10px] font-black uppercase tracking-wider shadow">
+                  NEW
+                </span>
+              </div>
+
+              <!-- Center Interactive Play / Pause Button -->
+              <div class="relative z-10 flex items-center justify-center my-auto">
+                <button id="cardPlayPauseBtn" aria-label="Play or Pause Song"
+                        class="w-20 h-20 rounded-full bg-black/55 hover:bg-black/75 active:scale-90 border border-white/25 backdrop-blur-md flex items-center justify-center shadow-2xl transition-all">
+                  <svg id="iconCardPlay" class="w-8 h-8 text-white translate-x-0.5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  <svg id="iconCardPause" class="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Bottom Song Title -->
+              <div class="relative z-10 text-center px-1">
+                <h2 id="cardSongTitle" class="font-display text-xl sm:text-2xl font-extrabold text-white leading-tight line-clamp-2 drop-shadow">
+                  No Batidao
+                </h2>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Bottom Ergonomic Thumb Reroll Space -->
+        <div class="w-full flex flex-col items-center z-10">
+          <div id="rerollThumbSpace"
+               class="hidden w-full max-w-[380px] h-20 rounded-3xl bg-white/[0.04] hover:bg-white/[0.08] active:bg-white/[0.12] border border-white/[0.06] flex items-center justify-center cursor-pointer transition-all duration-200">
+            <span class="text-xs font-semibold uppercase tracking-[0.22em] text-zinc-400">
+              Tap here to reroll
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 1: LOG (Stories-Style 1:1 Finger-Tracking Looping Carousel) -->
+      <!-- =============================================================== -->
+      <section id="tabLog" class="absolute inset-0 w-full h-full flex flex-col justify-between items-center pt-16 pb-6 will-change-transform"
+               style="transform: translateY(100%);">
+
+        <!-- Minimal Log Header -->
+        <div class="w-full px-6 flex items-center justify-between">
+          <h2 class="font-display text-xl font-extrabold tracking-tight text-white">Log</h2>
+          <div class="px-3 py-1 rounded-full bg-zinc-900/80 border border-white/10 text-xs font-bold text-zinc-300">
+            <span id="logTotalUnlocked">0</span> / <span id="logTotalSongs">26</span>
+          </div>
+        </div>
+
+        <!-- Horizontal Finger-Tracking Carousel Track (3 Cards Rendered: Prev, Active, Next) -->
+        <div id="logCarouselStage" class="relative flex-1 w-full flex items-center justify-center overflow-hidden my-2 perspective-stage">
+          <div id="logTrackContainer" class="relative w-full h-full flex items-center justify-center">
+            <!-- Cards dynamically positioned with 1:1 finger tracking -->
+          </div>
+        </div>
+
+        <!-- Visible 1x1x1 Pixel YouTube Preview Player for Log Songs -->
+        <div id="logYtPreviewMount" class="yt-micro-mount"></div>
+
+      </section>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 0. AUTOMATIC YOUTUBE URL CONVERTER & CONFIGURED IFRAME BUILDER
+     * =========================================================================
+     */
+    function extractYouTubeVideoId(input) {
+      if (!input || typeof input !== 'string') return '';
+      const trimmed = input.trim();
+
+      // Direct 11-character video ID
+      if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+        return trimmed;
+      }
+
+      // Supports youtube.com/watch?v=..., youtu.be/..., youtube.com/shorts/..., youtube.com/embed/...
+      const regexList = [
+        /(?:youtube\.com\/watch\?(?:.*&)?v=)([a-zA-Z0-9_-]{11})/,
+        /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+        /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+        /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
+        /(?:youtube\.com\/v\/)([a-zA-Z0-9_-]{11})/
+      ];
+
+      for (const rx of regexList) {
+        const match = trimmed.match(rx);
+        if (match && match[1]) return match[1];
+      }
+
+      try {
+        const urlObj = new URL(trimmed);
+        const vParam = urlObj.searchParams.get('v');
+        if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
+      } catch (e) {}
+
+      return trimmed;
+    }
+
+    function getYouTubeEmbedUrl(input) {
+      const videoId = extractYouTubeVideoId(input);
+      return `https://www.youtube.com/embed/${videoId}?autoplay=0&rel=0&modestbranding=1&enablejsapi=1`;
+    }
+
+    function createConfiguredYouTubeIframe(containerEl, iframeId, initialUrlInput) {
+      const embedUrl = getYouTubeEmbedUrl(initialUrlInput);
+      const hasHttpOrigin =
+        typeof window !== 'undefined' &&
+        window.location &&
+        typeof window.location.origin === 'string' &&
+        window.location.origin.startsWith('http');
+
+      const finalSrc = hasHttpOrigin
+        ? `${embedUrl}&origin=${encodeURIComponent(window.location.origin)}&playsinline=1`
+        : `${embedUrl}&playsinline=1`;
+
+      const iframe = document.createElement('iframe');
+      iframe.id = iframeId;
+      iframe.src = finalSrc;
+      iframe.width = '1';
+      iframe.height = '1';
+      iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+      iframe.setAttribute(
+        'allow',
+        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+      );
+      iframe.allow =
+        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      iframe.style.width = '1px';
+      iframe.style.height = '1px';
+      iframe.style.border = '0';
+      iframe.style.opacity = '1';
+      iframe.style.visibility = 'visible';
+      iframe.style.pointerEvents = 'none';
+
+      containerEl.appendChild(iframe);
+      return iframe;
+    }
+
+    /**
+     * =========================================================================
+     * 1. EXACT RARITY TIERS, AMBIENT SCREEN SHADES & 26 YOUTUBE SONGS
+     * =========================================================================
+     */
+    const SFX_URLS = {
+      fahh: 'https://youtu.be/VP6eZu3SAak',
+      almostalmost: 'https://youtu.be/SZ8_4-76yfg',
+      vineBoom: 'https://youtu.be/Oc7Cin_87H4',
+      explosion: 'https://youtu.be/25vsPrHOi1o',
+      choir: 'https://youtu.be/dSRA3ngRoW8',
+      bassDrop: 'https://youtu.be/H9CWQaMYXiI',
+      waitWaitWait: 'https://youtu.be/Ca284OyvE2g'
+    };
+
+    const RARITIES = [
+      {
+        id: 'ahh',
+        name: 'Ahh',
+        chance: 50,
+        weight: 50,
+        isRare: false,
+        colorHex: '#94a3b8',
+        ambientBg: 'radial-gradient(circle at 50% 42%, rgba(148, 163, 184, 0.22) 0%, rgba(15, 23, 42, 0.35) 55%, rgba(6, 6, 8, 1) 88%)',
+        badgeClass: 'bg-slate-500/25 text-slate-200 border-slate-400/40',
+        glowClass: 'glow-ahh',
+        songs: [
+          { id: 'montagem_eclipse', title: 'Montagem Eclipse', url: 'https://youtu.be/lGTDl6gmj1Y?list=RDlGTDl6gmj1Y', dropTime: 30.2 },
+          { id: 'tuca_donka', title: 'Tuca Donka', url: 'https://youtu.be/GfyGthkmUqM?list=RDGfyGthkmUqM', dropTime: 7.5 },
+          { id: 'hit_the_jackpot', title: 'Hit The Jackpot! (Hakari Dance)', url: 'https://youtu.be/_rQiTC7woSg?list=RD_rQiTC7woSg', dropTime: 25.8 },
+          { id: 'sua_amiga_vou_pegar', title: 'Sua Amiga Vou Pegar', url: 'https://youtu.be/cxobqDDLkjQ?list=RDcxobqDDLkjQ', dropTime: 16.5 },
+          { id: 'montagem_gypsy_menina', title: 'Montagem Gypsy Menina', url: 'https://youtu.be/wmqsgvVuxVo?list=RDwmqsgvVuxVo', dropTime: 15.0 }
+        ]
+      },
+      {
+        id: 'mid',
+        name: 'Mid',
+        chance: 30,
+        weight: 30,
+        isRare: false,
+        colorHex: '#10b981',
+        ambientBg: 'radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.26) 0%, rgba(6, 78, 59, 0.32) 55%, rgba(6, 6, 8, 1) 88%)',
+        badgeClass: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/45',
+        glowClass: 'glow-mid',
+        songs: [
+          { id: 'gozala', title: 'Gozala', url: 'https://youtu.be/QUH0_vbeggQ?list=RDQUH0_vbeggQ', dropTime: 8.5 },
+          { id: 'funk_do_bounce', title: 'Funk do Bounce', url: 'https://youtu.be/kWW-jZ6H_LE?list=RDkWW-jZ6H_LE', dropTime: 17.5 },
+          { id: 'montagem_supersonic', title: 'Montagem Supersonic', url: 'https://youtu.be/-SJkMZAm-pk?list=RD-SJkMZAm-pk', dropTime: 14.5 },
+          { id: 'vai_vai_trair', title: 'Vai Vai Trair', url: 'https://youtu.be/2VV_ox3XXzg?list=RD2VV_ox3XXzg', dropTime: 15.0 },
+          { id: 'montagem_rugada', title: 'Montagem Rugada', url: 'https://youtu.be/Hd5nXTyaXZg?list=RDHd5nXTyaXZg', dropTime: 15.0 }
+        ]
+      },
+      {
+        id: 'cracked',
+        name: 'Cracked',
+        chance: 13,
+        weight: 13,
+        isRare: true,
+        colorHex: '#22d3ee',
+        ambientBg: 'radial-gradient(circle at 50% 42%, rgba(34, 211, 238, 0.30) 0%, rgba(8, 51, 68, 0.38) 55%, rgba(6, 6, 8, 1) 88%)',
+        badgeClass: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/55',
+        glowClass: 'glow-cracked',
+        songs: [
+          { id: 'funk_abnormal', title: 'Funk Abnormal', url: 'https://youtu.be/ylsDhMdYmQQ?list=RDylsDhMdYmQQ', dropTime: 29.8 },
+          { id: 'montagem_alquima', title: 'Montagem Alquima', url: 'https://youtu.be/CQZ-XIgyEUg?list=RDCQZ-XIgyEUg', dropTime: 26.0 },
+          { id: 'montagem_coma', title: 'Montagem Coma', url: 'https://youtu.be/Sfv6OmOB1W4?list=RDSfv6OmOB1W4', dropTime: 9.0 },
+          { id: 'no_era_amor', title: 'No Era Amor', url: 'https://youtu.be/vBQV6NvL_cI?list=RDvBQV6NvL_cI', dropTime: 10.0 },
+          { id: 'montagem_xonada', title: 'Montagem Xonada', url: 'https://youtu.be/JjPtDl6EJ3o?list=RDJjPtDl6EJ3o', dropTime: 16.5 }
+        ]
+      },
+      {
+        id: 'alpha',
+        name: 'Alpha',
+        chance: 5,
+        weight: 5,
+        isRare: true,
+        colorHex: '#fbbf24',
+        ambientBg: 'radial-gradient(circle at 50% 42%, rgba(251, 191, 36, 0.32) 0%, rgba(120, 53, 15, 0.38) 55%, rgba(6, 6, 8, 1) 88%)',
+        badgeClass: 'bg-amber-500/25 text-amber-200 border-amber-400/60',
+        glowClass: 'glow-alpha',
+        songs: [
+          { id: 'verity_funk', title: 'Verity Funk', url: 'https://youtu.be/4m_0DvnzM8k', dropTime: 0.0 },
+          { id: 'montagem_tomada', title: 'Montagem Tomada', url: 'https://youtu.be/EYaP4h6njtI', dropTime: 7.5 },
+          { id: 'mente_ma', title: 'Mente Ma', url: 'https://youtu.be/LMN_u3wST_E?list=RDLMN_u3wST_E', dropTime: 8.0 },
+          { id: 'los_voltaje', title: 'Los Voltaje', url: 'https://youtu.be/gCESZzZ4Z38?list=RDgCESZzZ4Z38', dropTime: 8.5 },
+          { id: 'acelerada', title: 'Acelerada', url: 'https://youtu.be/tS-mLwExJg0?list=RDtS-mLwExJg0', dropTime: 7.5 }
+        ]
+      },
+      {
+        id: 'balr',
+        name: 'BALR',
+        chance: 2,
+        weight: 2,
+        isRare: true,
+        colorHex: '#fb7185',
+        ambientBg: 'radial-gradient(circle at 50% 42%, rgba(244, 63, 94, 0.36) 0%, rgba(136, 19, 55, 0.42) 55%, rgba(6, 6, 8, 1) 88%)',
+        badgeClass: 'bg-rose-500/25 text-rose-200 border-rose-400/70',
+        glowClass: 'glow-balr',
+        songs: [
+          { id: 'no_batidao', title: 'No Batidao', url: 'https://youtu.be/GXioir-fujY', dropTime: 16.0 },
+          { id: 'glory_ogrysek', title: 'Glory - ogrysek', url: 'https://youtu.be/lBHTwcqTdLI', dropTime: 25.5 },
+          { id: 'passo_bem_solto', title: 'Passo bem solto', url: 'https://youtu.be/KgayxOF4Y7E', dropTime: 17.0 },
+          { id: 'dia_delicia', title: 'Dia Delicia', url: 'https://youtu.be/0e8DUpTwHCk', dropTime: 8.5 },
+          { id: 'luna_bala', title: 'Luna Bala', url: 'https://youtu.be/DJUxL9j2rA8', dropTime: 7.8 },
+          { id: 'sempero', title: 'Sempero', url: 'https://youtu.be/bBM1qngRXF8', dropTime: 8.5 }
+        ]
+      }
+    ];
+
+    // Normalize every song with its extracted videoId and converted embedUrl automatically
+    RARITIES.forEach((r) => {
+      r.songs.forEach((s) => {
+        s.ytId = extractYouTubeVideoId(s.url);
+        s.embedUrl = getYouTubeEmbedUrl(s.url);
+      });
+    });
+
+    const TOTAL_SONGS = RARITIES.reduce((sum, r) => sum + r.songs.length, 0);
+
+    /**
+     * =========================================================================
+     * 2. WEB AUDIO TACTILE & CUTSCENE CLIMAX SOUND ENGINE (NO TTS)
+     * =========================================================================
+     */
+    class TactileAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AC();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      setMuted(m) {
+        this.muted = m;
+      }
+
+      playTick(freq = 640, vol = 0.08) {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.6, now + 0.04);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.05);
+      }
+
+      playHammerCrack(intensity = 1) {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+
+        // Heavy thud
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140 + intensity * 20, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+        gain.gain.setValueAtTime(0.32 * intensity, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+
+        // Glass fracture noise burst
+        const bufSize = Math.floor(this.ctx.sampleRate * 0.12);
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.35));
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.value = 1800;
+        const nGain = this.ctx.createGain();
+        nGain.gain.value = 0.25 * intensity;
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      playSubThud(freq = 52, duration = 0.7, gainPeak = 0.45) {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * 1.8, now);
+        osc.frequency.exponentialRampToValueAtTime(24, now + duration);
+        gain.gain.setValueAtTime(gainPeak, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      playClimaxExplosion(intensity = 1.0) {
+        if (this.muted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+
+        // Deep seismic sub-boom
+        this.playSubThud(64, 1.35, Math.min(0.75, 0.55 * intensity));
+
+        // Wide filtered white-noise detonation burst
+        const dur = 1.15;
+        const bufSize = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.28));
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(3200, now);
+        filter.frequency.exponentialRampToValueAtTime(160, now + dur);
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(Math.min(0.65, 0.42 * intensity), now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+    }
+
+    const tactileAudio = new TactileAudio();
+
+    /**
+     * =========================================================================
+     * 3. REAL YOUTUBE IFRAME AUDIO ENGINE (ERROR 153 FIXED, MOBILE UNLOCKED,
+     *    VISIBLE 1x1x1 PIXEL PLAYERS & LOG-TO-ROLL AUDIO CROSSFADE)
+     * =========================================================================
+     */
+    let ytApiReady = false;
+    const ytReadyCallbacks = [];
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytApiReady = true;
+      while (ytReadyCallbacks.length) {
+        const cb = ytReadyCallbacks.shift();
+        cb();
+      }
+    };
+
+    function onYtReady(fn) {
+      if (ytApiReady && window.YT && window.YT.Player) {
+        fn();
+      } else {
+        ytReadyCallbacks.push(fn);
+      }
+    }
+
+    // Load YouTube IFrame API asynchronously
+    (function loadYouTubeAPI() {
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      const firstScript = document.getElementsByTagName('script')[0];
+      firstScript.parentNode.insertBefore(tag, firstScript);
+    })();
+
+    const YT_ERROR_LABELS = {
+      2: 'Invalid video parameter',
+      5: 'HTML5 player error',
+      100: 'Video not found or private',
+      101: 'Embedding disabled by owner',
+      150: 'Embedding restricted by owner',
+      153: 'Video player configuration / referrer error'
+    };
+
+    function showYouTubeErrorToast(code, label) {
+      const banner = document.getElementById('ytErrorBanner');
+      const titleEl = document.getElementById('ytErrorTitle');
+      const detailEl = document.getElementById('ytErrorDetail');
+      if (!banner || !titleEl || !detailEl) return;
+
+      const reason = YT_ERROR_LABELS[code] || 'Playback restricted in embed';
+      titleEl.textContent = `YouTube Error ${code}`;
+      detailEl.textContent = `${label} — ${reason}`;
+      banner.classList.remove('hidden');
+
+      clearTimeout(banner._hideTimer);
+      banner._hideTimer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 6500);
+    }
+
+    class YouTubeAudioManager {
+      constructor() {
+        this.muted = false;
+        this.mobileGestureUnlocked = false;
+        this.sfxTimers = [];
+        this.songLoopMonitor = null;
+        this.fadeIntervals = new Map();
+
+        this.sfxPlayerA = null;
+        this.sfxPlayerB = null;
+        this.cardSongPlayer = null;
+        this.logPreviewPlayer = null;
+
+        this.sfxALabel = 'SFX';
+        this.sfxBLabel = 'SFX';
+        this.cardLabel = 'Song';
+        this.logLabel = 'Log Preview';
+
+        // Desired playback targets so mobile onStateChange(PLAYING) always enforces exact volume & seek
+        this.playerTargets = new WeakMap();
+
+        this.isCardSongPlaying = false;
+        this.wasCardPlayingBeforeLogPreview = false;
+        this.currentSong = null;
+        this.dropUnlocked = false;
+        this.playStartEpoch = 0;
+        this.isFadingLoop = false;
+
+        this.activeLogPreviewId = null;
+
+        onYtReady(() => this._initPersistentPlayers());
+      }
+
+      _getOriginPlayerVars() {
+        const vars = {
+          autoplay: 0,
+          controls: 0,
+          playsinline: 1,
+          disablekb: 1,
+          rel: 0,
+          modestbranding: 1,
+          enablejsapi: 1
+        };
+        if (
+          typeof window !== 'undefined' &&
+          window.location &&
+          typeof window.location.origin === 'string' &&
+          window.location.origin.startsWith('http')
+        ) {
+          vars.origin = window.location.origin;
+        }
+        return vars;
+      }
+
+      _enforceIframePolicy(player) {
+        try {
+          const iframe = player && typeof player.getIframe === 'function' ? player.getIframe() : null;
+          if (iframe) {
+            iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+            iframe.setAttribute(
+              'allow',
+              'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+            );
+            iframe.allow =
+              'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+          }
+        } catch (e) {}
+      }
+
+      _createBoundPlayer(containerEl, iframeId, initialUrl, getLabelFn, extraEvents = {}) {
+        containerEl.innerHTML = '';
+        createConfiguredYouTubeIframe(containerEl, iframeId, initialUrl);
+
+        const player = new YT.Player(iframeId, {
+          playerVars: this._getOriginPlayerVars(),
+          events: {
+            onReady: (e) => {
+              this._enforceIframePolicy(e.target);
+              if (extraEvents.onReady) extraEvents.onReady(e);
+            },
+            onStateChange: (e) => {
+              // On mobile, enforce target volume & timestamp the instant playback starts
+              if (e.data === YT.PlayerState.PLAYING) {
+                const target = this.playerTargets.get(e.target);
+                if (target) {
+                  try {
+                    if (this.muted) {
+                      e.target.mute();
+                    } else {
+                      e.target.unMute();
+                      e.target.setVolume(target.volume);
+                    }
+                    if (target.needsInitialSeek && typeof target.startSec === 'number') {
+                      target.needsInitialSeek = false;
+                      e.target.seekTo(target.startSec, true);
+                    }
+                  } catch (err) {}
+                }
+              }
+              if (extraEvents.onStateChange) extraEvents.onStateChange(e);
+            },
+            onError: (e) => {
+              showYouTubeErrorToast(e.data, getLabelFn());
+              if (extraEvents.onError) extraEvents.onError(e);
+            }
+          }
+        });
+
+        return player;
+      }
+
+      _initPersistentPlayers() {
+        const sfxContainer = document.getElementById('ytSfxContainer');
+        if (sfxContainer) {
+          const wrapA = document.createElement('div');
+          const wrapB = document.createElement('div');
+          sfxContainer.innerHTML = '';
+          sfxContainer.appendChild(wrapA);
+          sfxContainer.appendChild(wrapB);
+
+          this.sfxPlayerA = this._createBoundPlayer(
+            wrapA,
+            'ytSfxIframeA',
+            SFX_URLS.vineBoom,
+            () => this.sfxALabel
+          );
+
+          this.sfxPlayerB = this._createBoundPlayer(
+            wrapB,
+            'ytSfxIframeB',
+            SFX_URLS.choir,
+            () => this.sfxBLabel
+          );
+        }
+
+        const cardMount = document.getElementById('cardYtPlayerMount');
+        if (cardMount) {
+          this.cardSongPlayer = this._createBoundPlayer(
+            cardMount,
+            'ytCardIframe',
+            RARITIES[4].songs[0].url,
+            () => this.cardLabel,
+            {
+              onStateChange: (e) => {
+                if (e.data === YT.PlayerState.ENDED && this.dropUnlocked && !this.isFadingLoop) {
+                  this._loopSongFromBeginning();
+                }
+              }
+            }
+          );
+        }
+
+        const logMount = document.getElementById('logYtPreviewMount');
+        if (logMount) {
+          this.logPreviewPlayer = this._createBoundPlayer(
+            logMount,
+            'ytLogIframe',
+            RARITIES[0].songs[0].url,
+            () => this.logLabel,
+            {
+              onStateChange: (e) => {
+                if (e.data === YT.PlayerState.ENDED && this.activeLogPreviewId) {
+                  try {
+                    e.target.seekTo(0, true);
+                    e.target.playVideo();
+                  } catch (err) {}
+                }
+              }
+            }
+          );
+        }
+      }
+
+      /**
+       * Synchronously primes all persistent YT.Players inside the user's very first tap
+       * so mobile Safari/Chrome grants autoplay & unmuted audio permission without needing
+       * manual mute/unmute or pause/unpause toggles.
+       */
+      unlockOnUserGesture() {
+        if (this.mobileGestureUnlocked) return;
+        const players = [this.sfxPlayerA, this.sfxPlayerB, this.cardSongPlayer, this.logPreviewPlayer];
+        let unlockedAny = false;
+
+        players.forEach((p) => {
+          if (p && typeof p.playVideo === 'function' && typeof p.pauseVideo === 'function') {
+            try {
+              p.mute();
+              p.playVideo();
+              p.pauseVideo();
+              if (!this.muted) p.unMute();
+              unlockedAny = true;
+            } catch (e) {}
+          }
+        });
+
+        if (unlockedAny) {
+          this.mobileGestureUnlocked = true;
+        }
+      }
+
+      setMuted(mute) {
+        this.muted = mute;
+        tactileAudio.setMuted(mute);
+        [this.sfxPlayerA, this.sfxPlayerB, this.cardSongPlayer, this.logPreviewPlayer].forEach((p) => {
+          if (p && typeof p.mute === 'function') {
+            try {
+              if (mute) {
+                p.mute();
+              } else {
+                p.unMute();
+                const target = this.playerTargets.get(p);
+                p.setVolume(target ? target.volume : 100);
+              }
+            } catch (e) {}
+          }
+        });
+      }
+
+      clearSfxTimers() {
+        this.sfxTimers.forEach((id) => clearTimeout(id));
+        this.sfxTimers = [];
+      }
+
+      stopAllSfx() {
+        this.clearSfxTimers();
+        [this.sfxPlayerA, this.sfxPlayerB].forEach((p) => {
+          if (p && typeof p.stopVideo === 'function') {
+            try {
+              this.playerTargets.delete(p);
+              p.stopVideo();
+            } catch (e) {}
+          }
+        });
+      }
+
+      _clearPlayerFade(player) {
+        if (this.fadeIntervals.has(player)) {
+          clearInterval(this.fadeIntervals.get(player));
+          this.fadeIntervals.delete(player);
+        }
+      }
+
+      _fadeYouTubeVolume(player, fromVol, toVol, durationMs, onDone) {
+        if (!player || typeof player.setVolume !== 'function') {
+          if (onDone) onDone();
+          return;
+        }
+        this._clearPlayerFade(player);
+
+        const steps = 16;
+        const stepMs = Math.max(25, durationMs / steps);
+        let step = 0;
+
+        const iv = setInterval(() => {
+          step++;
+          const ratio = Math.min(1, step / steps);
+          const vol = Math.round(fromVol + (toVol - fromVol) * ratio);
+          this.playerTargets.set(player, { volume: vol, needsInitialSeek: false });
+          try {
+            if (!this.muted) {
+              player.unMute();
+              player.setVolume(vol);
+            }
+          } catch (e) {}
+
+          if (step >= steps) {
+            this._clearPlayerFade(player);
+            if (onDone) onDone();
+          }
+        }, stepMs);
+
+        this.fadeIntervals.set(player, iv);
+      }
+
+      _playSfxClip(player, sfxUrl, label, startSec, endSec = null, fadeOutSec = 0) {
+        if (!player || typeof player.loadVideoById !== 'function') return;
+        const videoId = extractYouTubeVideoId(sfxUrl);
+        this._clearPlayerFade(player);
+        this._enforceIframePolicy(player);
+
+        this.playerTargets.set(player, {
+          volume: 100,
+          startSec,
+          needsInitialSeek: true
+        });
+
+        try {
+          if (this.muted) {
+            player.mute();
+          } else {
+            player.unMute();
+            player.setVolume(100);
+          }
+          player.loadVideoById({
+            videoId,
+            startSeconds: startSec
+          });
+          player.playVideo();
+
+          if (endSec !== null && endSec > startSec) {
+            const totalMs = (endSec - startSec) * 1000;
+            if (fadeOutSec > 0 && totalMs > fadeOutSec * 1000) {
+              const fadeStartMs = totalMs - fadeOutSec * 1000;
+              const fadeTimer = setTimeout(() => {
+                this._fadeYouTubeVolume(player, 100, 0, fadeOutSec * 1000, () => {
+                  try { player.stopVideo(); } catch (e) {}
+                });
+              }, fadeStartMs);
+              this.sfxTimers.push(fadeTimer);
+            } else {
+              const stopTimer = setTimeout(() => {
+                try { player.stopVideo(); } catch (e) {}
+              }, totalMs);
+              this.sfxTimers.push(stopTimer);
+            }
+          }
+        } catch (e) {
+          showYouTubeErrorToast(153, label);
+        }
+      }
+
+      /**
+       * Exact Meme SFX Choreography per Rarity (Max <= 9s)
+       */
+      playRarityMemeSfx(rarityId, onRareSfxComplete) {
+        this.stopAllSfx();
+
+        if (rarityId === 'ahh') {
+          this.sfxALabel = 'SFX: Fahh';
+          onYtReady(() => this._playSfxClip(this.sfxPlayerA, SFX_URLS.fahh, 'SFX: Fahh', 1.0, 3.0, 0));
+          return 0;
+        }
+
+        if (rarityId === 'mid') {
+          this.sfxALabel = 'SFX: Almost Almost';
+          onYtReady(() => this._playSfxClip(this.sfxPlayerA, SFX_URLS.almostalmost, 'SFX: Almost Almost', 7.0, 11.0, 0));
+          return 0;
+        }
+
+        if (rarityId === 'cracked') {
+          const lockMs = 2600;
+          this.sfxALabel = 'SFX: Vine Boom';
+          onYtReady(() => this._playSfxClip(this.sfxPlayerA, SFX_URLS.vineBoom, 'SFX: Vine Boom', 0.5, 3.1, 0));
+          if (onRareSfxComplete) {
+            const t = setTimeout(onRareSfxComplete, lockMs);
+            this.sfxTimers.push(t);
+          }
+          return lockMs;
+        }
+
+        if (rarityId === 'alpha') {
+          const lockMs = 7600;
+          this.sfxALabel = 'SFX: Explosion';
+          this.sfxBLabel = 'SFX: Choir';
+          onYtReady(() => {
+            this._playSfxClip(this.sfxPlayerA, SFX_URLS.explosion, 'SFX: Explosion', 0.0, 3.2, 0.4);
+            const choirDelay = setTimeout(() => {
+              this._playSfxClip(this.sfxPlayerB, SFX_URLS.choir, 'SFX: Choir', 1.2, 7.0, 1.1);
+            }, 1600);
+            this.sfxTimers.push(choirDelay);
+          });
+          if (onRareSfxComplete) {
+            const t = setTimeout(onRareSfxComplete, lockMs);
+            this.sfxTimers.push(t);
+          }
+          return lockMs;
+        }
+
+        if (rarityId === 'balr') {
+          const lockMs = 8400;
+          this.sfxALabel = 'SFX: Bass Drop';
+          this.sfxBLabel = 'SFX: Wait Wait Wait';
+          onYtReady(() => {
+            this._playSfxClip(this.sfxPlayerA, SFX_URLS.bassDrop, 'SFX: Bass Drop', 0.0, 4.4, 1.0);
+            const waitDelay = setTimeout(() => {
+              this._playSfxClip(this.sfxPlayerB, SFX_URLS.waitWaitWait, 'SFX: Wait Wait Wait', 0.0, 4.8, 1.0);
+            }, 3400);
+            this.sfxTimers.push(waitDelay);
+          });
+          if (onRareSfxComplete) {
+            const t = setTimeout(onRareSfxComplete, lockMs);
+            this.sfxTimers.push(t);
+          }
+          return lockMs;
+        }
+
+        return 0;
+      }
+
+      /**
+       * Prepares and starts ultra-subtle low-volume foreshadowing (~4% volume)
+       * right before the downbeat drop timestamp using the persistent card player.
+       */
+      prepareSongForeshadow(song) {
+        this.stopCardSongPlayback();
+        this.stopLogPreview(false);
+        this.currentSong = song;
+        this.cardLabel = song.title;
+        this.dropUnlocked = false;
+        this.isFadingLoop = false;
+        this.wasCardPlayingBeforeLogPreview = false;
+
+        const preDropStart = song.dropTime > 2.2 ? song.dropTime - 2.2 : 0;
+
+        onYtReady(() => {
+          if (!this.cardSongPlayer || typeof this.cardSongPlayer.loadVideoById !== 'function') return;
+          this._clearPlayerFade(this.cardSongPlayer);
+          this._enforceIframePolicy(this.cardSongPlayer);
+
+          this.playerTargets.set(this.cardSongPlayer, {
+            volume: 4,
+            startSec: preDropStart,
+            needsInitialSeek: true
+          });
+
+          try {
+            if (this.muted) {
+              this.cardSongPlayer.mute();
+            } else {
+              this.cardSongPlayer.unMute();
+              this.cardSongPlayer.setVolume(4);
+            }
+            this.cardSongPlayer.loadVideoById({
+              videoId: song.ytId,
+              startSeconds: preDropStart
+            });
+            this.cardSongPlayer.playVideo();
+          } catch (e) {
+            showYouTubeErrorToast(153, song.title);
+          }
+        });
+      }
+
+      /**
+       * Snaps volume to 100% right on the song's exact downbeat timestamp
+       * and starts the 60-second / video-end loop monitor.
+       */
+      unleashSongDrop() {
+        this.dropUnlocked = true;
+        this.isCardSongPlaying = true;
+        this.playStartEpoch = Date.now();
+
+        if (this.cardSongPlayer && typeof this.cardSongPlayer.setVolume === 'function') {
+          this._clearPlayerFade(this.cardSongPlayer);
+          this.playerTargets.set(this.cardSongPlayer, {
+            volume: 100,
+            startSec: this.currentSong ? this.currentSong.dropTime : 0,
+            needsInitialSeek: false
+          });
+          try {
+            if (this.muted) {
+              this.cardSongPlayer.mute();
+            } else {
+              this.cardSongPlayer.unMute();
+              this.cardSongPlayer.setVolume(100);
+            }
+            if (this.currentSong) {
+              this.cardSongPlayer.seekTo(this.currentSong.dropTime, true);
+            }
+            this.cardSongPlayer.playVideo();
+          } catch (e) {}
+        }
+
+        this._startOneMinuteLoopMonitor();
+      }
+
+      _startOneMinuteLoopMonitor() {
+        if (this.songLoopMonitor) clearInterval(this.songLoopMonitor);
+        this.songLoopMonitor = setInterval(() => {
+          if (!this.isCardSongPlaying || !this.cardSongPlayer || this.isFadingLoop) return;
+          const elapsedSec = (Date.now() - this.playStartEpoch) / 1000;
+
+          let nearVideoEnd = false;
+          try {
+            const dur = this.cardSongPlayer.getDuration();
+            const cur = this.cardSongPlayer.getCurrentTime();
+            if (dur > 0 && cur >= dur - 1.3) {
+              nearVideoEnd = true;
+            }
+          } catch (e) {}
+
+          if (elapsedSec >= 60 || nearVideoEnd) {
+            this._loopSongFromBeginning();
+          }
+        }, 300);
+      }
+
+      _loopSongFromBeginning() {
+        if (this.isFadingLoop || !this.cardSongPlayer) return;
+        this.isFadingLoop = true;
+
+        this._fadeYouTubeVolume(this.cardSongPlayer, 100, 0, 1100, () => {
+          if (!this.cardSongPlayer) return;
+          try {
+            this.cardSongPlayer.seekTo(0, true);
+            this.cardSongPlayer.playVideo();
+          } catch (e) {}
+          this.playStartEpoch = Date.now();
+          this._fadeYouTubeVolume(this.cardSongPlayer, 0, 100, 900, () => {
+            this.isFadingLoop = false;
+          });
+        });
+      }
+
+      toggleCardPlayPause() {
+        if (!this.cardSongPlayer) return false;
+        // If a Log preview was playing, stop it cleanly when user resumes Roll card
+        if (this.activeLogPreviewId) {
+          this.stopLogPreview(false);
+        }
+        this.wasCardPlayingBeforeLogPreview = false;
+
+        try {
+          if (this.isCardSongPlaying) {
+            this.cardSongPlayer.pauseVideo();
+            this.isCardSongPlaying = false;
+            return false;
+          } else {
+            this._clearPlayerFade(this.cardSongPlayer);
+            this.playerTargets.set(this.cardSongPlayer, { volume: 100, needsInitialSeek: false });
+            if (!this.muted) {
+              this.cardSongPlayer.unMute();
+              this.cardSongPlayer.setVolume(100);
+            }
+            this.cardSongPlayer.playVideo();
+            this.isCardSongPlaying = true;
+            return true;
+          }
+        } catch (e) {
+          return this.isCardSongPlaying;
+        }
+      }
+
+      stopCardSongPlayback() {
+        if (this.songLoopMonitor) {
+          clearInterval(this.songLoopMonitor);
+          this.songLoopMonitor = null;
+        }
+        this._clearPlayerFade(this.cardSongPlayer);
+        this.isCardSongPlaying = false;
+        this.dropUnlocked = false;
+        this.wasCardPlayingBeforeLogPreview = false;
+        if (this.cardSongPlayer && typeof this.cardSongPlayer.stopVideo === 'function') {
+          try {
+            this.playerTargets.delete(this.cardSongPlayer);
+            this.cardSongPlayer.stopVideo();
+          } catch (e) {}
+        }
+      }
+
+      /**
+       * Log Tab Song Preview Playback with Smooth Roll-Tab Crossfade:
+       * - Playing a Log song fades out & pauses the active Roll tab song.
+       * - Pausing the Log song resumes & fades the Roll tab song back in!
+       */
+      toggleLogPreview(song, onStateUpdate) {
+        if (this.activeLogPreviewId === song.id) {
+          this.stopLogPreview(true);
+          if (onStateUpdate) onStateUpdate();
+          return;
+        }
+
+        // Fade out & pause currently playing Roll tab song (preserving its loaded state)
+        if (this.isCardSongPlaying && this.cardSongPlayer) {
+          this.wasCardPlayingBeforeLogPreview = true;
+          this.isCardSongPlaying = false;
+          setPlayPauseIcons(false);
+
+          let currentVol = 100;
+          try { currentVol = this.cardSongPlayer.getVolume() || 100; } catch (e) {}
+
+          this._fadeYouTubeVolume(this.cardSongPlayer, currentVol, 0, 480, () => {
+            if (!this.isCardSongPlaying && this.cardSongPlayer) {
+              try { this.cardSongPlayer.pauseVideo(); } catch (e) {}
+            }
+          });
+        }
+
+        this.activeLogPreviewId = song.id;
+        this.logLabel = song.title;
+        if (onStateUpdate) onStateUpdate();
+
+        onYtReady(() => {
+          if (!this.logPreviewPlayer || typeof this.logPreviewPlayer.loadVideoById !== 'function') return;
+          this._clearPlayerFade(this.logPreviewPlayer);
+          this._enforceIframePolicy(this.logPreviewPlayer);
+
+          this.playerTargets.set(this.logPreviewPlayer, {
+            volume: 100,
+            startSec: song.dropTime,
+            needsInitialSeek: true
+          });
+
+          try {
+            if (this.muted) {
+              this.logPreviewPlayer.mute();
+            } else {
+              this.logPreviewPlayer.unMute();
+              this.logPreviewPlayer.setVolume(100);
+            }
+            this.logPreviewPlayer.loadVideoById({
+              videoId: song.ytId,
+              startSeconds: song.dropTime
+            });
+            this.logPreviewPlayer.playVideo();
+          } catch (e) {
+            showYouTubeErrorToast(153, song.title);
+          }
+        });
+      }
+
+      stopLogPreview(restoreRollSong = true) {
+        this.activeLogPreviewId = null;
+        this._clearPlayerFade(this.logPreviewPlayer);
+        if (this.logPreviewPlayer && typeof this.logPreviewPlayer.stopVideo === 'function') {
+          try {
+            this.playerTargets.delete(this.logPreviewPlayer);
+            this.logPreviewPlayer.stopVideo();
+          } catch (e) {}
+        }
+
+        // Fade the Roll tab song smoothly back in if it was interrupted by the Log preview
+        if (restoreRollSong && this.wasCardPlayingBeforeLogPreview && this.cardSongPlayer) {
+          this.wasCardPlayingBeforeLogPreview = false;
+          this.isCardSongPlaying = true;
+          setPlayPauseIcons(true);
+
+          try {
+            if (this.muted) {
+              this.cardSongPlayer.mute();
+            } else {
+              this.cardSongPlayer.unMute();
+              this.cardSongPlayer.setVolume(0);
+            }
+            this.cardSongPlayer.playVideo();
+          } catch (e) {}
+
+          this._fadeYouTubeVolume(this.cardSongPlayer, 0, 100, 620, null);
+        }
+      }
+    }
+
+    const ytAudio = new YouTubeAudioManager();
+
+    /**
+     * =========================================================================
+     * 4. THREE DRAMATIC BESPOKE RARE CUTSCENES (CANVAS 2D + VIEWPORT RUMBLE)
+     *    - Cracked (~4.3s): Long suspenseful fade to pitch black -> ONE central
+     *      crack origin spreads & branches across the whole screen -> dramatic
+     *      synchronized glass pane explosion with heavy screen rumble.
+     *    - Alpha (~6.8s): Long dramatic fade to black -> small shivering white
+     *      dot fades into center -> slowly and exponentially grows in size
+     *      with escalating rumble -> massive explosion into Alpha rarity.
+     *    - BALR (~7.8s): Long dramatic fade to black -> shivering white dot
+     *      appears in center -> dramatic pause -> stretches across entire screen
+     *      into a white laser line rotating faster & faster -> turns whole
+     *      screen white & explodes into BALR rarity.
+     * =========================================================================
+     */
+    class CutsceneDirector {
+      constructor(overlayEl, canvasEl, rootEl) {
+        this.overlay = overlayEl;
+        this.canvas = canvasEl;
+        this.rootEl = rootEl;
+        this.ctx = canvasEl.getContext('2d');
+        this.rafId = null;
+      }
+
+      play(rarityId, onFinished) {
+        this.stop();
+        this.overlay.classList.remove('hidden');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        this.canvas.width = w * dpr;
+        this.canvas.height = h * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        if (rarityId === 'cracked') {
+          this._runCrackedCutscene(w, h, onFinished);
+        } else if (rarityId === 'alpha') {
+          this._runAlphaCutscene(w, h, onFinished);
+        } else if (rarityId === 'balr') {
+          this._runBalrCutscene(w, h, onFinished);
+        } else {
+          this.stop();
+          onFinished();
+        }
+      }
+
+      stop() {
+        if (this.rafId) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+        if (this.rootEl) {
+          this.rootEl.style.transform = '';
+        }
+        this.overlay.classList.add('hidden');
+      }
+
+      _applyRumble(intensityPx) {
+        if (!this.rootEl) return;
+        if (intensityPx <= 0.1) {
+          this.rootEl.style.transform = '';
+          return;
+        }
+        const rx = (Math.random() - 0.5) * 2 * intensityPx;
+        const ry = (Math.random() - 0.5) * 2 * intensityPx;
+        const rot = (Math.random() - 0.5) * 0.14 * intensityPx;
+        this.rootEl.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+      }
+
+      // -----------------------------------------------------------------------
+      // CUTSCENE 1: CRACKED (Long Black Suspense -> Single Origin Crack
+      //                      Spreading Outward -> Synchronized Glass Explosion)
+      // -----------------------------------------------------------------------
+      _runCrackedCutscene(w, h, onFinished) {
+        const duration = 4350;
+        const start = performance.now();
+        const cx = w * 0.5;
+        const cy = h * 0.48;
+        const maxRadius = Math.hypot(w, h) * 0.65;
+
+        // Build ONE connected fracture tree starting from the single center origin (cx, cy)
+        // Each segment has a depth/revealTime so cracks literally grow and branch outward from the first crack!
+        const allBranches = [];
+        const crossWebs = [];
+        const primaryAngles = [];
+
+        const spawnBranch = (x, y, angle, depth, maxDepth, startTimeMs, segLength) => {
+          if (depth > maxDepth) return;
+          const nextX = x + Math.cos(angle) * segLength;
+          const nextY = y + Math.sin(angle) * segLength;
+          const width = Math.max(1.1, 4.2 - depth * 0.45);
+
+          allBranches.push({
+            x1: x,
+            y1: y,
+            x2: nextX,
+            y2: nextY,
+            width,
+            depth,
+            revealTime: startTimeMs
+          });
+
+          // Continue main jagged path from tip
+          const jitter = (Math.random() - 0.5) * 0.42;
+          spawnBranch(
+            nextX,
+            nextY,
+            angle + jitter,
+            depth + 1,
+            maxDepth,
+            startTimeMs + 95,
+            segLength * (0.94 + Math.random() * 0.14)
+          );
+
+          // Fork secondary cracks directly off existing nodes as the fracture spreads
+          if (depth >= 1 && depth <= 5 && Math.random() < 0.65) {
+            const forkSign = Math.random() < 0.5 ? 1 : -1;
+            const forkAngle = angle + forkSign * (0.45 + Math.random() * 0.38);
+            spawnBranch(
+              nextX,
+              nextY,
+              forkAngle,
+              depth + 1,
+              maxDepth,
+              startTimeMs + 130,
+              segLength * 0.85
+            );
+          }
+        };
+
+        // Single impact origin at 1850ms spawns 5 primary cracks that spread & branch across the screen
+        const numPrimaries = 5;
+        for (let i = 0; i < numPrimaries; i++) {
+          const baseAng = (Math.PI * 2 * i) / numPrimaries - Math.PI / 2 + (Math.random() - 0.5) * 0.25;
+          primaryAngles.push(baseAng);
+          spawnBranch(cx, cy, baseAng, 0, 7, 1850, Math.min(w, h) * 0.11);
+        }
+
+        // Concentric spiderweb bridge cracks connecting the spreading primary rays
+        [1, 2, 3, 4].forEach((ringIdx) => {
+          const rDist = ringIdx * (Math.min(w, h) * 0.14);
+          const ringTime = 2150 + ringIdx * 240;
+          for (let i = 0; i < numPrimaries; i++) {
+            const a1 = primaryAngles[i];
+            const a2 = primaryAngles[(i + 1) % numPrimaries];
+            crossWebs.push({
+              x1: cx + Math.cos(a1) * rDist,
+              y1: cy + Math.sin(a1) * rDist,
+              x2: cx + Math.cos(a2) * rDist,
+              y2: cy + Math.sin(a2) * rDist,
+              revealTime: ringTime + i * 35,
+              width: Math.max(1.0, 2.4 - ringIdx * 0.3)
+            });
+          }
+        });
+
+        // Synchronized glass shard polygons formed directly from the radial sectors of the crack web
+        const glassPanes = [];
+        const rings = [0, 0.16, 0.34, 0.56, 0.85, 1.2];
+        const sectorCount = 14;
+        const sectorAngles = Array.from({ length: sectorCount }, (_, i) => (Math.PI * 2 * i) / sectorCount + (Math.random() - 0.5) * 0.12).sort((a, b) => a - b);
+
+        for (let r = 0; r < rings.length - 1; r++) {
+          const rIn = rings[r] * maxRadius;
+          const rOut = rings[r + 1] * maxRadius;
+          for (let s = 0; s < sectorCount; s++) {
+            const a1 = sectorAngles[s];
+            const a2 = sectorAngles[(s + 1) % sectorCount];
+            const midA = (a1 + a2) * 0.5;
+            const midR = (rIn + rOut) * 0.5;
+
+            const pts = [
+              { x: cx + Math.cos(a1) * rIn, y: cy + Math.sin(a1) * rIn },
+              { x: cx + Math.cos(a1) * rOut, y: cy + Math.sin(a1) * rOut },
+              { x: cx + Math.cos(a2) * rOut, y: cy + Math.sin(a2) * rOut },
+              { x: cx + Math.cos(a2) * rIn, y: cy + Math.sin(a2) * rIn }
+            ];
+
+            const blastSpeed = (18 + (1 - rings[r]) * 26) * (0.85 + Math.random() * 0.45);
+            glassPanes.push({
+              pts,
+              cx: cx + Math.cos(midA) * midR,
+              cy: cy + Math.sin(midA) * midR,
+              vx: Math.cos(midA) * blastSpeed,
+              vy: Math.sin(midA) * blastSpeed - 2.5,
+              gravity: 0.45 + Math.random() * 0.35,
+              rot: 0,
+              vRot: (Math.random() - 0.5) * 0.18,
+              scale: 1,
+              vScale: 0.015 + Math.random() * 0.025,
+              glint: 0.18 + Math.random() * 0.42
+            });
+          }
+        }
+
+        const impactPulseTimes = [1850, 2280, 2700, 3100];
+        const firedPulses = new Set();
+        let explosionAudioFired = false;
+
+        const loop = (now) => {
+          const elapsed = Math.max(0, now - start);
+          const ctx = this.ctx;
+
+          ctx.clearRect(0, 0, w, h);
+
+          // Phase 1 (0 -> 1850ms): Extended Suspense Fade & Pitch-Black Hold
+          const blackAlpha = Math.min(1, elapsed / 750);
+          ctx.fillStyle = `rgba(3, 3, 5, ${blackAlpha})`;
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle rising tension pulse in the pitch black right before first crack (1100ms -> 1850ms)
+          if (elapsed > 1100 && elapsed < 1850) {
+            const preT = (elapsed - 1100) / 750;
+            this._applyRumble(preT * 2.5);
+            const pinR = Math.max(1, 14 * preT);
+            const pGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, pinR);
+            pGrad.addColorStop(0, `rgba(255, 255, 255, ${preT * 0.5})`);
+            pGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, pinR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Phase 2 (1850ms -> 3450ms): Single Origin Crack Propagating & Branching Outward
+          if (elapsed >= 1850 && elapsed < 3450) {
+            let shakeMag = 1.5;
+
+            impactPulseTimes.forEach((pt, idx) => {
+              if (elapsed >= pt && !firedPulses.has(idx)) {
+                firedPulses.add(idx);
+                tactileAudio.playHammerCrack(0.85 + idx * 0.22);
+              }
+              const dt = elapsed - pt;
+              if (dt >= 0 && dt < 220) {
+                const decay = 1 - dt / 220;
+                shakeMag = Math.max(shakeMag, decay * (11 + idx * 4.5));
+              }
+            });
+
+            this._applyRumble(shakeMag);
+
+            // Cyan-white light bleeding intensely from the central fracture
+            const spreadT = (elapsed - 1850) / 1600;
+            const bleedR = Math.max(12, maxRadius * (0.2 + spreadT * 0.85));
+            const bleedGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, bleedR);
+            bleedGrad.addColorStop(0, `rgba(255, 255, 255, ${0.45 + spreadT * 0.45})`);
+            bleedGrad.addColorStop(0.35, `rgba(34, 211, 238, ${0.28 + spreadT * 0.35})`);
+            bleedGrad.addColorStop(1, 'rgba(3, 3, 5, 0)');
+            ctx.fillStyle = bleedGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Draw growing connected fracture branches
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#ffffff';
+            ctx.shadowColor = '#22d3ee';
+            ctx.shadowBlur = 14;
+
+            allBranches.forEach((seg) => {
+              if (elapsed < seg.revealTime) return;
+              const grow = Math.min(1, (elapsed - seg.revealTime) / 110);
+              const ex = seg.x1 + (seg.x2 - seg.x1) * grow;
+              const ey = seg.y1 + (seg.y2 - seg.y1) * grow;
+
+              ctx.beginPath();
+              ctx.moveTo(seg.x1, seg.y1);
+              ctx.lineTo(ex, ey);
+              ctx.lineWidth = seg.width;
+              ctx.stroke();
+            });
+
+            crossWebs.forEach((cw) => {
+              if (elapsed < cw.revealTime) return;
+              const grow = Math.min(1, (elapsed - cw.revealTime) / 120);
+              ctx.beginPath();
+              ctx.moveTo(cw.x1, cw.y1);
+              ctx.lineTo(cw.x1 + (cw.x2 - cw.x1) * grow, cw.y1 + (cw.y2 - cw.y1) * grow);
+              ctx.lineWidth = cw.width;
+              ctx.stroke();
+            });
+            ctx.restore();
+          }
+
+          // Phase 3 (3450ms -> 4350ms): CLIMACTIC SYNCHRONIZED GLASS SHATTER EXPLOSION!
+          if (elapsed >= 3450) {
+            if (!explosionAudioFired) {
+              explosionAudioFired = true;
+              tactileAudio.playClimaxExplosion(1.15);
+            }
+
+            const expT = (elapsed - 3450) / (duration - 3450);
+            this._applyRumble((1 - expT) * 26);
+
+            // Blinding cyan-white core detonation
+            ctx.fillStyle = `rgba(236, 254, 255, ${Math.min(1, expT * 1.4)})`;
+            ctx.fillRect(0, 0, w, h);
+
+            // High-velocity interconnected glass panes exploding outward from the crack web
+            glassPanes.forEach((pane) => {
+              pane.cx += pane.vx;
+              pane.cy += pane.vy;
+              pane.vy += pane.gravity;
+              pane.rot += pane.vRot;
+              pane.scale += pane.vScale;
+
+              ctx.save();
+              ctx.translate(pane.cx, pane.cy);
+              ctx.rotate(pane.rot);
+              ctx.scale(pane.scale, pane.scale);
+
+              ctx.beginPath();
+              pane.pts.forEach((pt, idx) => {
+                const lx = pt.x - ((pane.pts[0].x + pane.pts[2].x) * 0.5);
+                const ly = pt.y - ((pane.pts[0].y + pane.pts[2].y) * 0.5);
+                if (idx === 0) ctx.moveTo(lx, ly);
+                else ctx.lineTo(lx, ly);
+              });
+              ctx.closePath();
+
+              ctx.fillStyle = `rgba(8, 20, 28, ${Math.max(0.15, 0.88 - expT * 0.65)})`;
+              ctx.fill();
+
+              // Bright specular glass edge & reflection highlight
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+
+              ctx.fillStyle = `rgba(165, 243, 252, ${pane.glint * (1 - expT * 0.5)})`;
+              ctx.fill();
+              ctx.restore();
+            });
+
+            // Expanding shockwave ring
+            const swR = Math.max(4, expT * maxRadius * 1.5);
+            ctx.strokeStyle = `rgba(255, 255, 255, ${1 - expT})`;
+            ctx.lineWidth = 8 * (1 - expT);
+            ctx.beginPath();
+            ctx.arc(cx, cy, swR, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          if (elapsed < duration) {
+            this.rafId = requestAnimationFrame(loop);
+          } else {
+            this.stop();
+            onFinished();
+          }
+        };
+
+        this.rafId = requestAnimationFrame(loop);
+      }
+
+      // -----------------------------------------------------------------------
+      // CUTSCENE 2: ALPHA (Long Fade to Black -> Small Shivering White Dot
+      //                    Fades In -> Slow Exponential Growth + Rumble ->
+      //                    Explodes into Alpha Rarity)
+      // -----------------------------------------------------------------------
+      _runAlphaCutscene(w, h, onFinished) {
+        const duration = 6800;
+        const start = performance.now();
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const maxScreenR = Math.hypot(w, h) * 0.72;
+
+        let subHumFired = false;
+        let pulseStage = 0;
+        let climaxFired = false;
+
+        const loop = (now) => {
+          const elapsed = Math.max(0, now - start);
+          const ctx = this.ctx;
+
+          ctx.clearRect(0, 0, w, h);
+
+          // Phase 1 (0 -> 2100ms): Longer, slower fade into pure pitch black
+          const fadeBlack = Math.min(1, elapsed / 1200);
+          ctx.fillStyle = `rgba(0, 0, 0, ${fadeBlack})`;
+          ctx.fillRect(0, 0, w, h);
+
+          if (!subHumFired && elapsed > 900) {
+            subHumFired = true;
+            tactileAudio.playSubThud(40, 1.8, 0.35);
+          }
+
+          // Phase 2 (2100ms -> 3400ms): Small white dot fades into center and shivers
+          // Phase 3 (3400ms -> 6050ms): Slowly and exponentially grows in size with intensifying shiver & rumble
+          if (elapsed >= 2100 && elapsed < 6050) {
+            let dotAlpha = 1;
+            let baseRadius = 3.2;
+            let shiverAmp = 1.6;
+            let rumbleAmp = 0;
+
+            if (elapsed < 3400) {
+              const fadeInT = (elapsed - 2100) / 1300;
+              dotAlpha = fadeInT;
+              baseRadius = 2.6 + fadeInT * 1.4;
+              shiverAmp = 1.2 + fadeInT * 1.8;
+              rumbleAmp = fadeInT * 1.2;
+            } else {
+              // Exponential growth curve: slow at first, accelerating rapidly toward critical mass
+              const growT = (elapsed - 3400) / (6050 - 3400);
+              const expCurve = (Math.exp(growT * 5.2) - 1) / (Math.exp(5.2) - 1);
+              baseRadius = 4 + expCurve * (maxScreenR * 0.62);
+              shiverAmp = 3.0 + Math.pow(growT, 2.2) * 18;
+              rumbleAmp = 1.2 + Math.pow(growT, 2.5) * 16;
+
+              // Escalating heartbeat sub-thuds during exponential expansion
+              const nextStage = Math.floor(growT * 5);
+              if (nextStage > pulseStage) {
+                pulseStage = nextStage;
+                tactileAudio.playSubThud(48 + nextStage * 8, 0.45, 0.32 + nextStage * 0.06);
+              }
+            }
+
+            this._applyRumble(rumbleAmp);
+
+            // High-frequency shivering offset of the dot
+            const shiverX = cx + (Math.random() - 0.5) * 2 * shiverAmp;
+            const shiverY = cy + (Math.random() - 0.5) * 2 * shiverAmp;
+
+            // Compressed white-gold energy corona around the growing shivering sphere
+            const coronaR = Math.max(4, baseRadius * 2.4);
+            const corona = ctx.createRadialGradient(shiverX, shiverY, baseRadius * 0.4, shiverX, shiverY, coronaR);
+            corona.addColorStop(0, `rgba(255, 255, 255, ${dotAlpha})`);
+            corona.addColorStop(0.35, `rgba(254, 240, 138, ${dotAlpha * 0.65})`);
+            corona.addColorStop(0.7, `rgba(245, 158, 11, ${dotAlpha * 0.25})`);
+            corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+            ctx.fillStyle = corona;
+            ctx.beginPath();
+            ctx.arc(shiverX, shiverY, coronaR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Pure blinding white shivering core
+            ctx.save();
+            ctx.fillStyle = `rgba(255, 255, 255, ${dotAlpha})`;
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 18 + baseRadius * 0.25;
+            ctx.beginPath();
+            ctx.arc(shiverX, shiverY, Math.max(1.5, baseRadius), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Phase 4 (6050ms -> 6800ms): CLIMACTIC EXPLOSION INTO ALPHA RARITY
+          if (elapsed >= 6050) {
+            if (!climaxFired) {
+              climaxFired = true;
+              tactileAudio.playClimaxExplosion(1.3);
+            }
+
+            const expT = (elapsed - 6050) / (duration - 6050);
+            this._applyRumble((1 - expT) * 30);
+
+            // Blinding white-gold detonation filling the screen
+            const blastR = Math.max(10, maxScreenR * (0.55 + expT * 1.1));
+            const blast = ctx.createRadialGradient(cx, cy, 4, cx, cy, blastR);
+            blast.addColorStop(0, '#ffffff');
+            blast.addColorStop(0.65, `rgba(255, 251, 235, ${Math.min(1, 0.85 + expT * 0.3)})`);
+            blast.addColorStop(1, `rgba(251, 191, 36, ${Math.min(1, expT * 1.2)})`);
+            ctx.fillStyle = blast;
+            ctx.fillRect(0, 0, w, h);
+
+            // Dual high-speed shockwave rings
+            [1, 0.72].forEach((mult, idx) => {
+              const r = Math.max(4, expT * maxScreenR * 1.5 * mult);
+              ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - expT) * (idx === 0 ? 1 : 0.75)})`;
+              ctx.lineWidth = (10 - idx * 4) * (1 - expT);
+              ctx.beginPath();
+              ctx.arc(cx, cy, r, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+          }
+
+          if (elapsed < duration) {
+            this.rafId = requestAnimationFrame(loop);
+          } else {
+            this.stop();
+            onFinished();
+          }
+        };
+
+        this.rafId = requestAnimationFrame(loop);
+      }
+
+      // -----------------------------------------------------------------------
+      // CUTSCENE 3: BALR (Long Fade to Black -> Shivering White Dot ->
+      //                  Dramatic Hold -> Stretches Across Whole Screen &
+      //                  Rotates Faster & Faster -> White Out & Explosion)
+      // -----------------------------------------------------------------------
+      _runBalrCutscene(w, h, onFinished) {
+        const duration = 7800;
+        const start = performance.now();
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const fullSpan = Math.hypot(w, h) * 1.15;
+
+        let pauseThudFired = false;
+        let stretchSnapFired = false;
+        let climaxExplosionFired = false;
+        let spinAngle = 0;
+        let lastFrameTime = start;
+
+        const loop = (now) => {
+          const elapsed = Math.max(0, now - start);
+          const dtSec = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, w, h);
+
+          // Phase 1 (0 -> 2150ms): Longer dramatic fade into pure pitch-black void
+          const fadeBlack = Math.min(1, elapsed / 1250);
+          ctx.fillStyle = `rgba(0, 0, 0, ${fadeBlack})`;
+          ctx.fillRect(0, 0, w, h);
+
+          // Phase 2 (2150ms -> 3650ms): Shivering white dot fades in at center + dramatic pause
+          if (elapsed >= 2150 && elapsed < 3650) {
+            const appearT = Math.min(1, (elapsed - 2150) / 850);
+            const inDramaticPause = elapsed >= 3050;
+
+            if (inDramaticPause && !pauseThudFired) {
+              pauseThudFired = true;
+              tactileAudio.playSubThud(36, 1.2, 0.5);
+            }
+
+            const shiverAmp = inDramaticPause ? 0.6 : 1.5 + appearT * 1.8;
+            this._applyRumble(inDramaticPause ? 0.5 : appearT * 1.4);
+
+            const sx = cx + (Math.random() - 0.5) * 2 * shiverAmp;
+            const sy = cy + (Math.random() - 0.5) * 2 * shiverAmp;
+            const dotR = 3.4;
+
+            const halo = ctx.createRadialGradient(sx, sy, 1, sx, sy, 26);
+            halo.addColorStop(0, `rgba(255, 255, 255, ${appearT})`);
+            halo.addColorStop(0.45, `rgba(251, 113, 133, ${appearT * 0.45})`);
+            halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 26, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = `rgba(255, 255, 255, ${appearT})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Phase 3 (3650ms -> 7000ms): Dot stretches into screen-wide white line & rotates faster and faster!
+          if (elapsed >= 3650 && elapsed < 7000) {
+            if (!stretchSnapFired) {
+              stretchSnapFired = true;
+              tactileAudio.playSubThud(58, 1.4, 0.55);
+            }
+
+            const phaseT = (elapsed - 3650) / (7000 - 3650);
+            // Stretch across the whole screen rapidly in the first 550ms
+            const stretchT = Math.min(1, (elapsed - 3650) / 550);
+            const easeStretch = 1 - Math.pow(1 - stretchT, 3);
+            const currentLength = fullSpan * easeStretch;
+
+            // Angular velocity accelerates exponentially from slow rotation to supersonic blur!
+            const angularSpeed = 0.6 + Math.pow(phaseT, 3.1) * 58.0; // radians/sec
+            spinAngle += angularSpeed * dtSec;
+
+            // Escalating viewport rumble as spin speed climbs
+            this._applyRumble(1.5 + Math.pow(phaseT, 2.4) * 20);
+
+            // Background rose-white energy aura intensifying as spin approaches white-out
+            if (phaseT > 0.35) {
+              const auraT = (phaseT - 0.35) / 0.65;
+              const auraR = Math.max(10, fullSpan * 0.55);
+              const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, auraR);
+              aura.addColorStop(0, `rgba(255, 255, 255, ${auraT * 0.85})`);
+              aura.addColorStop(0.55, `rgba(244, 63, 94, ${auraT * 0.38})`);
+              aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              ctx.fillStyle = aura;
+              ctx.fillRect(0, 0, w, h);
+            }
+
+            // Draw motion-blur afterimage trails of the accelerating spinning line
+            const trailCount = Math.min(18, Math.floor(2 + phaseT * 16));
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            for (let t = trailCount; t >= 0; t--) {
+              const trailAngle = spinAngle - t * (0.045 + phaseT * 0.14);
+              const alpha = t === 0 ? 1 : (1 - t / (trailCount + 1)) * (0.25 + phaseT * 0.55);
+              const lineWidth = t === 0 ? (2.6 + phaseT * 12) : (2 + phaseT * 16);
+
+              ctx.save();
+              ctx.rotate(trailAngle);
+              ctx.strokeStyle = t === 0
+                ? '#ffffff'
+                : `rgba(255, ${Math.round(220 + phaseT * 35)}, ${Math.round(230 + phaseT * 25)}, ${alpha})`;
+              ctx.lineWidth = lineWidth;
+              ctx.shadowColor = '#ffffff';
+              ctx.shadowBlur = 16 + phaseT * 24;
+
+              ctx.beginPath();
+              ctx.moveTo(-currentLength * 0.5, 0);
+              ctx.lineTo(currentLength * 0.5, 0);
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.restore();
+
+            // Final white-out convergence right before 7000ms
+            if (phaseT > 0.78) {
+              const whiteWash = (phaseT - 0.78) / 0.22;
+              ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, whiteWash * 1.15)})`;
+              ctx.fillRect(0, 0, w, h);
+            }
+          }
+
+          // Phase 4 (7000ms -> 7800ms): CLIMACTIC EXPLOSION INTO BALR RARITY!
+          if (elapsed >= 7000) {
+            if (!climaxExplosionFired) {
+              climaxExplosionFired = true;
+              tactileAudio.playClimaxExplosion(1.45);
+            }
+
+            const expT = (elapsed - 7000) / (duration - 7000);
+            this._applyRumble((1 - expT) * 34);
+
+            // Blinding white -> crimson-rose detonation
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+
+            const coreR = Math.max(10, fullSpan * 0.75 * expT);
+            const coreGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, coreR);
+            coreGrad.addColorStop(0, '#ffffff');
+            coreGrad.addColorStop(0.55, 'rgba(255, 228, 230, 0.92)');
+            coreGrad.addColorStop(1, 'rgba(244, 63, 94, 0.85)');
+            ctx.fillStyle = coreGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Triple expanding shockwave rings
+            [1, 0.75, 0.5].forEach((mult, idx) => {
+              const r = Math.max(6, expT * fullSpan * 0.85 * mult);
+              ctx.strokeStyle = `rgba(244, 63, 94, ${(1 - expT) * (0.9 - idx * 0.2)})`;
+              ctx.lineWidth = (12 - idx * 3) * (1 - expT);
+              ctx.beginPath();
+              ctx.arc(cx, cy, r, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+          }
+
+          if (elapsed < duration) {
+            this.rafId = requestAnimationFrame(loop);
+          } else {
+            this.stop();
+            onFinished();
+          }
+        };
+
+        this.rafId = requestAnimationFrame(loop);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 5. PERSISTENT COLLECTION STORAGE & APPLICATION STATE
+     * =========================================================================
+     */
+    const STORAGE_KEY = 'balrng_collection_v2';
+    const discoveredSongs = new Set();
+
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (Array.isArray(raw)) raw.forEach(id => discoveredSongs.add(id));
+    } catch (e) {}
+
+    function persistCollection() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(discoveredSongs)));
+      } catch (e) {}
+    }
+
+    const appState = {
+      activeTab: 0, // 0 = Roll, 1 = Log
+      logPageIndex: 0, // Saved persistently across vertical tab switches (0 = Ahh -> 4 = BALR)
+      luckMultiplier: 1, // Custom multiplier via passcode panel
+      adminUnlocked: false,
+      guaranteedRarityId: null,
+      guaranteedSongId: null,
+      rollAllNext: false,
+      rollPhase: 'IDLE', // 'IDLE' | 'ROLLING_RARITY' | 'CUTSCENE' | 'RARITY_REVEALED' | 'ROLLING_SONG' | 'CARD_REVEALED'
+      sfxLocked: false,
+      currentRarity: null,
+      currentSong: null,
+      isNewDiscovery: false,
+      timers: []
+    };
+
+    function clearTimers() {
+      appState.timers.forEach(t => clearTimeout(t));
+      appState.timers = [];
+    }
+
+    function addTimer(fn, ms) {
+      const id = setTimeout(fn, ms);
+      appState.timers.push(id);
+      return id;
+    }
+
+    /**
+     * =========================================================================
+     * 6. DOM REFERENCES & INITIALIZATION
+     * =========================================================================
+     */
+    const dom = {
+      appRoot: document.getElementById('appRoot'),
+      ambientScreenShade: document.getElementById('ambientScreenShade'),
+      topTabRollBtn: document.getElementById('topTabRollBtn'),
+      topTabLogBtn: document.getElementById('topTabLogBtn'),
+      luckToggleBtn: document.getElementById('luckToggleBtn'),
+      muteBtn: document.getElementById('muteBtn'),
+      iconSoundOn: document.getElementById('iconSoundOn'),
+      iconSoundOff: document.getElementById('iconSoundOff'),
+
+      cutsceneOverlay: document.getElementById('cutsceneOverlay'),
+      cutsceneCanvas: document.getElementById('cutsceneCanvas'),
+
+      tabRoll: document.getElementById('tabRoll'),
+      tabLog: document.getElementById('tabLog'),
+      beatFlash: document.getElementById('beatFlash'),
+      shockwaveContainer: document.getElementById('shockwaveContainer'),
+
+      rollCenterStage: document.getElementById('rollCenterStage'),
+      stateIdle: document.getElementById('stateIdle'),
+      stateRolling: document.getElementById('stateRolling'),
+      tickerBox: document.getElementById('tickerBox'),
+      tickerMainText: document.getElementById('tickerMainText'),
+      tickerChanceText: document.getElementById('tickerChanceText'),
+      tapContinueBtn: document.getElementById('tapContinueBtn'),
+
+      stateCardResult: document.getElementById('stateCardResult'),
+      songCard3D: document.getElementById('songCard3D'),
+      cardCoverBg: document.getElementById('cardCoverBg'),
+      cardRarityPill: document.getElementById('cardRarityPill'),
+      cardNewPill: document.getElementById('cardNewPill'),
+      cardPlayPauseBtn: document.getElementById('cardPlayPauseBtn'),
+      iconCardPlay: document.getElementById('iconCardPlay'),
+      iconCardPause: document.getElementById('iconCardPause'),
+      cardSongTitle: document.getElementById('cardSongTitle'),
+      rerollThumbSpace: document.getElementById('rerollThumbSpace'),
+
+      logTotalUnlocked: document.getElementById('logTotalUnlocked'),
+      logTotalSongs: document.getElementById('logTotalSongs'),
+      logCarouselStage: document.getElementById('logCarouselStage'),
+      logTrackContainer: document.getElementById('logTrackContainer'),
+      ytErrorBanner: document.getElementById('ytErrorBanner'),
+      ytErrorCloseBtn: document.getElementById('ytErrorCloseBtn'),
+
+      adminDropdownPanel: document.getElementById('adminDropdownPanel'),
+      adminPasscodeView: document.getElementById('adminPasscodeView'),
+      adminPasscodeInput: document.getElementById('adminPasscodeInput'),
+      adminPasscodeSubmitBtn: document.getElementById('adminPasscodeSubmitBtn'),
+      adminPasscodeError: document.getElementById('adminPasscodeError'),
+      adminControlsView: document.getElementById('adminControlsView'),
+      adminMultiplierInput: document.getElementById('adminMultiplierInput'),
+      adminRollAllBtn: document.getElementById('adminRollAllBtn'),
+      adminRarityList: document.getElementById('adminRarityList'),
+      adminSongSearchInput: document.getElementById('adminSongSearchInput'),
+      adminSongList: document.getElementById('adminSongList'),
+      adminCloseBtn: document.getElementById('adminCloseBtn')
+    };
+
+    const cutsceneDirector = new CutsceneDirector(dom.cutsceneOverlay, dom.cutsceneCanvas, dom.appRoot);
+
+    dom.ytErrorCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dom.ytErrorBanner.classList.add('hidden');
+    });
+
+    // Unlock mobile YouTube playback synchronously on the user's very first interaction
+    ['pointerdown', 'touchstart'].forEach((evtName) => {
+      document.addEventListener(
+        evtName,
+        () => {
+          tactileAudio.init();
+          ytAudio.unlockOnUserGesture();
+        },
+        { passive: true }
+      );
+    });
+
+    /**
+     * =========================================================================
+     * 7. INSTAGRAM REELS-STYLE INFINITE VERTICAL TAB LOOPING ("Roll" <-> "Log")
+     * =========================================================================
+     */
+    let vertStartY = 0;
+    let vertStartX = 0;
+    let vertDeltaY = 0;
+    let vertGestureLocked = false;
+    let vertIsDragging = false;
+    let wheelLock = false;
+
+    function syncTopTabButtons() {
+      if (appState.activeTab === 0) {
+        dom.topTabRollBtn.className = 'px-3 py-1 rounded-full text-xs font-bold tracking-wide transition-all bg-white text-zinc-950 shadow';
+        dom.topTabLogBtn.className = 'px-3 py-1 rounded-full text-xs font-bold tracking-wide transition-all text-zinc-400 hover:text-white';
+      } else {
+        dom.topTabRollBtn.className = 'px-3 py-1 rounded-full text-xs font-bold tracking-wide transition-all text-zinc-400 hover:text-white';
+        dom.topTabLogBtn.className = 'px-3 py-1 rounded-full text-xs font-bold tracking-wide transition-all bg-white text-zinc-950 shadow';
+        renderLogCards(0); // Preserves appState.logPageIndex!
+      }
+    }
+
+    function switchToTab(targetTab, direction = 1) {
+      const prevTab = appState.activeTab;
+      appState.activeTab = targetTab;
+      tactileAudio.playTick(540, 0.06);
+      syncTopTabButtons();
+
+      const activeEl = targetTab === 0 ? dom.tabRoll : dom.tabLog;
+      const otherEl = targetTab === 0 ? dom.tabLog : dom.tabRoll;
+
+      activeEl.style.transition = 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)';
+      otherEl.style.transition = 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)';
+
+      activeEl.style.transform = 'translateY(0%)';
+      if (prevTab !== targetTab) {
+        otherEl.style.transform = direction > 0 ? 'translateY(-100%)' : 'translateY(100%)';
+      }
+    }
+
+    dom.appRoot.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('header') || e.target.closest('.log-song-scroll') || e.target.closest('#adminDropdownPanel')) return;
+      vertStartY = e.clientY;
+      vertStartX = e.clientX;
+      vertDeltaY = 0;
+      vertIsDragging = true;
+      vertGestureLocked = false;
+    });
+
+    dom.appRoot.addEventListener('pointermove', (e) => {
+      if (!vertIsDragging) return;
+      const dx = e.clientX - vertStartX;
+      const dy = e.clientY - vertStartY;
+
+      if (!vertGestureLocked) {
+        if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+          vertGestureLocked = true;
+          dom.tabRoll.style.transition = 'none';
+          dom.tabLog.style.transition = 'none';
+        } else if (Math.abs(dx) > 18) {
+          // Horizontal gesture (card tilt or horizontal log carousel) takes precedence
+          vertIsDragging = false;
+          return;
+        } else {
+          return;
+        }
+      }
+
+      vertDeltaY = dy;
+      const pct = (vertDeltaY / window.innerHeight) * 100;
+      const currentEl = appState.activeTab === 0 ? dom.tabRoll : dom.tabLog;
+      const nextEl = appState.activeTab === 0 ? dom.tabLog : dom.tabRoll;
+
+      currentEl.style.transform = `translateY(${pct}%)`;
+      if (vertDeltaY < 0) {
+        nextEl.style.transform = `translateY(${100 + pct}%)`;
+      } else {
+        nextEl.style.transform = `translateY(${-100 + pct}%)`;
+      }
+    });
+
+    dom.appRoot.addEventListener('pointerup', () => {
+      if (!vertIsDragging) return;
+      vertIsDragging = false;
+      if (!vertGestureLocked) return;
+
+      const threshold = window.innerHeight * 0.13;
+      if (Math.abs(vertDeltaY) >= threshold) {
+        const nextTab = appState.activeTab === 0 ? 1 : 0;
+        const dir = vertDeltaY < 0 ? 1 : -1;
+        switchToTab(nextTab, dir);
+      } else {
+        const currentEl = appState.activeTab === 0 ? dom.tabRoll : dom.tabLog;
+        const otherEl = appState.activeTab === 0 ? dom.tabLog : dom.tabRoll;
+        currentEl.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
+        otherEl.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
+        currentEl.style.transform = 'translateY(0%)';
+        otherEl.style.transform = vertDeltaY <= 0 ? 'translateY(100%)' : 'translateY(-100%)';
+      }
+    });
+
+    // Desktop trackpad / mouse-wheel vertical infinite loop
+    dom.appRoot.addEventListener('wheel', (e) => {
+      if (e.target.closest('.log-song-scroll') || e.target.closest('#adminDropdownPanel') || wheelLock) return;
+      if (Math.abs(e.deltaY) > 30) {
+        wheelLock = true;
+        const nextTab = appState.activeTab === 0 ? 1 : 0;
+        const dir = e.deltaY > 0 ? 1 : -1;
+        const incoming = nextTab === 0 ? dom.tabRoll : dom.tabLog;
+        incoming.style.transition = 'none';
+        incoming.style.transform = dir > 0 ? 'translateY(100%)' : 'translateY(-100%)';
+        requestAnimationFrame(() => switchToTab(nextTab, dir));
+        setTimeout(() => { wheelLock = false; }, 440);
+      }
+    }, { passive: true });
+
+    dom.topTabRollBtn.addEventListener('click', () => {
+      if (appState.activeTab !== 0) {
+        dom.tabRoll.style.transition = 'none';
+        dom.tabRoll.style.transform = 'translateY(-100%)';
+        requestAnimationFrame(() => switchToTab(0, -1));
+      }
+    });
+
+    dom.topTabLogBtn.addEventListener('click', () => {
+      if (appState.activeTab !== 1) {
+        dom.tabLog.style.transition = 'none';
+        dom.tabLog.style.transform = 'translateY(100%)';
+        requestAnimationFrame(() => switchToTab(1, 1));
+      }
+    });
+
+    /**
+     * =========================================================================
+     * 8. TWO-STAGE ROLL FLOW, CUTSCENES & EXACT BEAT DROP REVEAL
+     * =========================================================================
+     */
+    function rollWeightedRarity() {
+      const weights = RARITIES.map(r => (appState.luckMultiplier !== 1 && r.isRare ? Math.max(0.0001, r.weight * appState.luckMultiplier) : r.weight));
+      const total = weights.reduce((a, b) => a + b, 0);
+      let rand = Math.random() * total;
+      for (let i = 0; i < RARITIES.length; i++) {
+        if (rand < weights[i]) return RARITIES[i];
+        rand -= weights[i];
+      }
+      return RARITIES[0];
+    }
+
+    function runRollAllSequence() {
+      const allEntries = RARITIES.flatMap((r) => r.songs.map((s) => ({ rarity: r, song: s })));
+      if (!allEntries.length) return;
+
+      appState.rollPhase = 'ROLLING_SONG';
+      appState.sfxLocked = false;
+
+      dom.stateIdle.classList.add('hidden');
+      dom.stateCardResult.classList.add('hidden');
+      dom.rerollThumbSpace.classList.add('hidden');
+      dom.tapContinueBtn.classList.add('hidden');
+      dom.stateRolling.classList.remove('hidden');
+      dom.stateRolling.classList.add('flex');
+
+      let idx = 0;
+      const stepMs = 220;
+
+      const stepRollAll = () => {
+        const entry = allEntries[idx];
+        const wasNew = !discoveredSongs.has(entry.song.id);
+        if (wasNew) {
+          discoveredSongs.add(entry.song.id);
+          persistCollection();
+        }
+
+        appState.currentRarity = entry.rarity;
+        appState.currentSong = entry.song;
+        appState.isNewDiscovery = wasNew;
+
+        dom.ambientScreenShade.style.background = entry.rarity.ambientBg;
+        dom.tickerMainText.textContent = entry.song.title;
+        dom.tickerMainText.style.color = entry.rarity.colorHex;
+        dom.tickerChanceText.textContent = `${entry.rarity.name} • ${idx + 1}/${allEntries.length}`;
+        dom.tickerBox.style.borderColor = entry.rarity.colorHex;
+        dom.tickerBox.style.boxShadow = `0 0 42px -12px ${entry.rarity.colorHex}66`;
+
+        tactileAudio.playTick(440 + idx * 24, 0.055);
+        if (appState.activeTab === 1) {
+          renderLogCards(0);
+        }
+
+        idx++;
+        if (idx < allEntries.length) {
+          addTimer(stepRollAll, stepMs);
+        } else {
+          ytAudio.prepareSongForeshadow(entry.song);
+          addTimer(() => {
+            revealCardOnDownbeat();
+          }, 420);
+        }
+      };
+
+      stepRollAll();
+    }
+
+    function beginRollSequence() {
+      if (appState.rollPhase !== 'IDLE' && appState.rollPhase !== 'CARD_REVEALED') return;
+      clearTimers();
+      ytAudio.stopCardSongPlayback();
+      ytAudio.stopLogPreview(false);
+      tactileAudio.init();
+      ytAudio.unlockOnUserGesture();
+
+      // If "Roll All" was armed for the next roll, roll every single song in the game automatically
+      if (appState.rollAllNext) {
+        appState.rollAllNext = false;
+        updateRollAllButtonUI();
+        runRollAllSequence();
+        return;
+      }
+
+      let chosenRarity = null;
+      let chosenSong = null;
+
+      if (appState.guaranteedSongId) {
+        for (const r of RARITIES) {
+          const found = r.songs.find((s) => s.id === appState.guaranteedSongId);
+          if (found) {
+            chosenRarity = r;
+            chosenSong = found;
+            break;
+          }
+        }
+        appState.guaranteedSongId = null;
+        renderAdminLists();
+      } else if (appState.guaranteedRarityId) {
+        chosenRarity = RARITIES.find((r) => r.id === appState.guaranteedRarityId) || rollWeightedRarity();
+        chosenSong = chosenRarity.songs[Math.floor(Math.random() * chosenRarity.songs.length)];
+        appState.guaranteedRarityId = null;
+        renderAdminLists();
+      } else {
+        chosenRarity = rollWeightedRarity();
+        chosenSong = chosenRarity.songs[Math.floor(Math.random() * chosenRarity.songs.length)];
+      }
+
+      appState.currentRarity = chosenRarity;
+      appState.currentSong = chosenSong;
+      appState.isNewDiscovery = !discoveredSongs.has(chosenSong.id);
+      appState.rollPhase = 'ROLLING_RARITY';
+      appState.sfxLocked = false;
+
+      // UI Reset to Rolling Ticker
+      dom.stateIdle.classList.add('hidden');
+      dom.stateCardResult.classList.add('hidden');
+      dom.rerollThumbSpace.classList.add('hidden');
+      dom.tapContinueBtn.classList.add('hidden');
+      dom.stateRolling.classList.remove('hidden');
+      dom.stateRolling.classList.add('flex');
+
+      dom.tickerBox.style.borderColor = 'rgba(255,255,255,0.12)';
+      dom.tickerBox.style.boxShadow = 'none';
+
+      let ticks = 0;
+      const totalTicks = 14;
+      const tickerIv = setInterval(() => {
+        const sample = RARITIES[ticks % RARITIES.length];
+        dom.tickerMainText.textContent = sample.name;
+        dom.tickerMainText.style.color = sample.colorHex;
+        dom.tickerChanceText.textContent = `${sample.chance}%`;
+        tactileAudio.playTick(430 + ticks * 32, 0.06);
+        ticks++;
+
+        if (ticks >= totalTicks) {
+          clearInterval(tickerIv);
+          handleRarityRolled(chosenRarity);
+        }
+      }, 72);
+      appState.timers.push(tickerIv);
+    }
+
+    function handleRarityRolled(rarity) {
+      if (rarity.isRare) {
+        // Play bespoke rare cutscene -> bursts directly into the RARITY display!
+        appState.rollPhase = 'CUTSCENE';
+        cutsceneDirector.play(rarity.id, () => {
+          showRarityDisplay(rarity);
+        });
+      } else {
+        showRarityDisplay(rarity);
+      }
+    }
+
+    function showRarityDisplay(rarity) {
+      appState.rollPhase = 'RARITY_REVEALED';
+
+      // Shift ambient screen color to a shade of the rolled rarity
+      dom.ambientScreenShade.style.background = rarity.ambientBg;
+
+      // Trigger post-explosion screen rumble & flash when emerging from a rare cutscene
+      if (rarity.isRare) {
+        dom.beatFlash.style.backgroundColor = rarity.colorHex;
+        dom.beatFlash.style.opacity = '0.5';
+        setTimeout(() => { dom.beatFlash.style.opacity = '0'; }, 180);
+
+        dom.appRoot.classList.remove('animate-shake', 'animate-heavy-shake');
+        void dom.appRoot.offsetWidth;
+        dom.appRoot.classList.add('animate-heavy-shake');
+
+        const ring = document.createElement('div');
+        ring.className = 'animate-shockwave absolute w-52 h-52 rounded-full border-4 pointer-events-none';
+        ring.style.borderColor = rarity.colorHex;
+        dom.shockwaveContainer.appendChild(ring);
+        setTimeout(() => ring.remove(), 800);
+      }
+
+      // Display rolled rarity cleanly
+      dom.tickerMainText.textContent = rarity.name;
+      dom.tickerMainText.style.color = rarity.colorHex;
+      dom.tickerChanceText.textContent = `${rarity.chance}%`;
+      dom.tickerBox.style.borderColor = rarity.colorHex;
+      dom.tickerBox.style.boxShadow = `0 0 55px -12px ${rarity.colorHex}77`;
+
+      // Hide continue button initially
+      dom.tapContinueBtn.classList.add('hidden');
+
+      if (!rarity.isRare) {
+        // Least rare ("Ahh" & "Mid"): play meme SFX and continue rolling song automatically
+        ytAudio.playRarityMemeSfx(rarity.id, null);
+        addTimer(() => {
+          startSongRollStage();
+        }, 700);
+      } else {
+        // Rare tiers ("Cracked", "Alpha", "BALR"): pause and lock continuation until meme SFX completes!
+        appState.sfxLocked = true;
+        ytAudio.playRarityMemeSfx(rarity.id, () => {
+          appState.sfxLocked = false;
+          if (appState.rollPhase === 'RARITY_REVEALED') {
+            dom.tapContinueBtn.classList.remove('hidden');
+            tactileAudio.playTick(840, 0.07);
+          }
+        });
+      }
+    }
+
+    function startSongRollStage() {
+      appState.rollPhase = 'ROLLING_SONG';
+      const rarity = appState.currentRarity;
+      const song = appState.currentSong;
+
+      dom.tapContinueBtn.classList.add('hidden');
+
+      // Start ultra-subtle low-volume foreshadowing (~4%) right before the downbeat drop
+      ytAudio.prepareSongForeshadow(song);
+
+      // Cycle songs in the rarity pool for 2.1s leading right into the downbeat drop
+      let cycle = 0;
+      const totalCycles = 20;
+      const songIv = setInterval(() => {
+        const candidate = rarity.songs[cycle % rarity.songs.length];
+        dom.tickerMainText.textContent = candidate.title;
+        dom.tickerMainText.style.color = '#ffffff';
+        dom.tickerChanceText.textContent = rarity.name;
+        tactileAudio.playTick(520 + cycle * 20, 0.05);
+        cycle++;
+
+        if (cycle >= totalCycles) {
+          clearInterval(songIv);
+          revealCardOnDownbeat();
+        }
+      }, 105);
+      appState.timers.push(songIv);
+    }
+
+    function revealCardOnDownbeat() {
+      appState.rollPhase = 'CARD_REVEALED';
+      const rarity = appState.currentRarity;
+      const song = appState.currentSong;
+
+      // Save unlocked song to Log
+      if (!discoveredSongs.has(song.id)) {
+        discoveredSongs.add(song.id);
+        persistCollection();
+      }
+
+      // Slam real YouTube song audio to 100% volume on the exact downbeat!
+      ytAudio.unleashSongDrop();
+
+      // Synchronized Screen Flash, Shockwave & Impact Shake
+      dom.beatFlash.style.backgroundColor = rarity.colorHex;
+      dom.beatFlash.style.opacity = '0.42';
+      setTimeout(() => { dom.beatFlash.style.opacity = '0'; }, 130);
+
+      dom.appRoot.classList.remove('animate-shake', 'animate-heavy-shake');
+      void dom.appRoot.offsetWidth;
+      dom.appRoot.classList.add(rarity.isRare ? 'animate-heavy-shake' : 'animate-shake');
+
+      const ring = document.createElement('div');
+      ring.className = 'animate-shockwave absolute w-44 h-44 rounded-full border-4 pointer-events-none';
+      ring.style.borderColor = rarity.colorHex;
+      dom.shockwaveContainer.appendChild(ring);
+      setTimeout(() => ring.remove(), 800);
+
+      // Reveal minimal 3D tiltable song card & bottom thumb reroll space
+      dom.stateRolling.classList.add('hidden');
+      dom.stateRolling.classList.remove('flex');
+      dom.stateCardResult.classList.remove('hidden');
+      dom.rerollThumbSpace.classList.remove('hidden');
+
+      populateSongCard(rarity, song, appState.isNewDiscovery);
+      if (appState.activeTab === 1) {
+        renderLogCards(0);
+      }
+    }
+
+    function populateSongCard(rarity, song, isNew) {
+      dom.songCard3D.className = `card-3d is-springing relative w-[78vw] max-w-[315px] h-[50vh] max-h-[400px] min-h-[310px] rounded-[28px] bg-zinc-950 border border-white/15 p-5 flex flex-col justify-between overflow-hidden cursor-grab active:cursor-grabbing ${rarity.glowClass}`;
+
+      // Load official YouTube cover thumbnail blurred in card background
+      dom.cardCoverBg.src = `https://i.ytimg.com/vi/${song.ytId}/hqdefault.jpg`;
+      dom.cardCoverBg.onerror = () => {
+        dom.cardCoverBg.src = `https://i.ytimg.com/vi/${song.ytId}/default.jpg`;
+      };
+
+      dom.cardRarityPill.className = `px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest border backdrop-blur-md ${rarity.badgeClass}`;
+      dom.cardRarityPill.textContent = `${rarity.name} • ${rarity.chance}%`;
+
+      if (isNew) {
+        dom.cardNewPill.classList.remove('hidden');
+      } else {
+        dom.cardNewPill.classList.add('hidden');
+      }
+
+      dom.cardSongTitle.textContent = song.title;
+      setPlayPauseIcons(true);
+    }
+
+    function setPlayPauseIcons(playing) {
+      if (playing) {
+        dom.iconCardPlay.classList.add('hidden');
+        dom.iconCardPause.classList.remove('hidden');
+      } else {
+        dom.iconCardPlay.classList.remove('hidden');
+        dom.iconCardPause.classList.add('hidden');
+      }
+    }
+
+    // Roll Tab Interactions
+    dom.rollCenterStage.addEventListener('click', (e) => {
+      ytAudio.unlockOnUserGesture();
+      if (appState.rollPhase === 'IDLE') {
+        beginRollSequence();
+      } else if (appState.rollPhase === 'RARITY_REVEALED' && !appState.sfxLocked) {
+        tactileAudio.playTick(880, 0.08);
+        startSongRollStage();
+      }
+    });
+
+    dom.tapContinueBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      ytAudio.unlockOnUserGesture();
+      if (appState.rollPhase === 'RARITY_REVEALED' && !appState.sfxLocked) {
+        tactileAudio.playTick(880, 0.08);
+        startSongRollStage();
+      }
+    });
+
+    dom.rerollThumbSpace.addEventListener('click', () => {
+      ytAudio.unlockOnUserGesture();
+      if (appState.rollPhase === 'CARD_REVEALED') {
+        tactileAudio.playTick(720, 0.07);
+        beginRollSequence();
+      }
+    });
+
+    dom.cardPlayPauseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      ytAudio.unlockOnUserGesture();
+      const nowPlaying = ytAudio.toggleCardPlayPause();
+      tactileAudio.playTick(nowPlaying ? 800 : 540, 0.07);
+      setPlayPauseIcons(nowPlaying);
+    });
+
+    /**
+     * =========================================================================
+     * 9. POKEMON GO-STYLE 3D TILT (SONG CARD X/Y TILT & LOG CARD VERTICAL TILT)
+     * =========================================================================
+     */
+    function bindCardTilt(cardEl, { allowX = true, allowY = true, maxDeg = 18 } = {}) {
+      let dragging = false;
+
+      const updateTilt = (clientX, clientY) => {
+        const rect = cardEl.getBoundingClientRect();
+        const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
+        const ny = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height) * 2 - 1));
+
+        const rotY = allowY ? nx * maxDeg : 0;
+        const rotX = allowX ? -ny * maxDeg : 0;
+
+        cardEl.classList.remove('is-springing');
+        cardEl.classList.add('glare-active');
+        cardEl.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(1.02, 1.02, 1.02)`;
+
+        const gx = ((nx + 1) * 50).toFixed(1);
+        const gy = ((ny + 1) * 50).toFixed(1);
+        cardEl.style.setProperty('--glare-x', `${gx}%`);
+        cardEl.style.setProperty('--glare-y', `${gy}%`);
+      };
+
+      const resetTilt = () => {
+        dragging = false;
+        cardEl.classList.add('is-springing');
+        cardEl.classList.remove('glare-active');
+        cardEl.style.transform = 'rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)';
+      };
+
+      cardEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        dragging = true;
+        updateTilt(e.clientX, e.clientY);
+      });
+
+      cardEl.addEventListener('pointermove', (e) => {
+        if (!dragging && e.pointerType !== 'mouse') return;
+        if (e.target.closest('button')) return;
+        updateTilt(e.clientX, e.clientY);
+      });
+
+      cardEl.addEventListener('pointerup', resetTilt);
+      cardEl.addEventListener('pointerleave', resetTilt);
+      cardEl.addEventListener('pointercancel', resetTilt);
+    }
+
+    bindCardTilt(dom.songCard3D, { allowX: true, allowY: true, maxDeg: 20 });
+
+    /**
+     * =========================================================================
+     * 10. STORIES-STYLE 1:1 FINGER-TRACKING HORIZONTAL INFINITE LOG CAROUSEL
+     * =========================================================================
+     */
+    let logDragStartX = 0;
+    let logDragStartY = 0;
+    let logCurrentOffsetX = 0;
+    let logLastMoveX = 0;
+    let logLastMoveTime = 0;
+    let logVelocityX = 0;
+    let isLogHorizDragging = false;
+    let logActiveCardTiltY = 0;
+
+    function buildLogCardElement(rarity, slotOffset) {
+      const card = document.createElement('div');
+      // Width ~73vw (max 315px) so neighboring left & right cards clearly peek on mobile!
+      card.className = `log-carousel-card absolute w-[73vw] max-w-[315px] h-[58vh] max-h-[460px] rounded-[28px] bg-zinc-950/95 border p-5 flex flex-col justify-between overflow-hidden select-none ${
+        slotOffset === 0 ? rarity.glowClass : ''
+      }`;
+      card.style.borderColor = slotOffset === 0 ? `${rarity.colorHex}88` : `${rarity.colorHex}35`;
+      card.dataset.slot = String(slotOffset);
+
+      // Subtle ambient rarity tint inside card
+      const tint = document.createElement('div');
+      tint.className = 'pointer-events-none absolute inset-0 opacity-25';
+      tint.style.background = `radial-gradient(circle at 50% 18%, ${rarity.colorHex}66, transparent 72%)`;
+      card.appendChild(tint);
+
+      // Specular glare layer for vertical tilt
+      const glare = document.createElement('div');
+      glare.className = 'specular-glare absolute inset-0 rounded-[28px] z-20';
+      card.appendChild(glare);
+
+      // Card Header: Rarity Name & Drop Percentage
+      let unlockedCount = 0;
+      rarity.songs.forEach(s => { if (discoveredSongs.has(s.id)) unlockedCount++; });
+
+      const header = document.createElement('div');
+      header.className = 'relative z-10 flex items-center justify-between border-b border-white/10 pb-3';
+      header.innerHTML = `
+        <div class="flex items-center gap-2">
+          <h3 class="font-display text-2xl font-black tracking-tight" style="color: ${rarity.colorHex}">${rarity.name}</h3>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-white/10 text-zinc-200">${rarity.chance}%</span>
+        </div>
+        <span class="font-display text-sm font-bold text-zinc-400">${unlockedCount}/${rarity.songs.length}</span>
+      `;
+      card.appendChild(header);
+
+      // Songs List (Discovered songs tappable to play; unrolled songs greyed out as ???)
+      const list = document.createElement('div');
+      list.className = 'log-song-scroll relative z-10 flex-1 overflow-y-auto no-scrollbar py-3 space-y-2';
+
+      rarity.songs.forEach((song) => {
+        const isUnlocked = discoveredSongs.has(song.id);
+        const row = document.createElement('div');
+
+        if (isUnlocked) {
+          const isPlaying = ytAudio.activeLogPreviewId === song.id;
+          row.className = `flex items-center justify-between px-3 py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] border ${
+            isPlaying ? 'border-white/50 bg-white/[0.12]' : 'border-white/10'
+          } cursor-pointer transition active:scale-[0.98]`;
+
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0 pr-2">
+              <img src="https://i.ytimg.com/vi/${song.ytId}/default.jpg" alt="" class="w-8 h-8 rounded-lg object-cover shrink-0 bg-zinc-900" />
+              <span class="text-xs font-bold text-white truncate">${song.title}</span>
+            </div>
+            <div class="shrink-0 w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white">
+              ${
+                isPlaying
+                  ? '<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+                  : '<svg class="w-3.5 h-3.5 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'
+              }
+            </div>
+          `;
+
+          row.addEventListener('click', (e) => {
+            e.stopPropagation();
+            ytAudio.unlockOnUserGesture();
+            tactileAudio.playTick(780, 0.06);
+            ytAudio.toggleLogPreview(song, () => renderLogCards(0));
+          });
+        } else {
+          row.className = 'flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-zinc-900/45 border border-white/[0.05] opacity-45';
+          row.innerHTML = `
+            <div class="w-8 h-8 rounded-lg bg-zinc-900 border border-white/5 flex items-center justify-center text-zinc-600 shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </div>
+            <span class="text-xs font-bold tracking-widest text-zinc-500">???</span>
+          `;
+        }
+
+        list.appendChild(row);
+      });
+
+      card.appendChild(list);
+      return card;
+    }
+
+    function getCardSpacingPx() {
+      const cardW = Math.min(window.innerWidth * 0.73, 315);
+      return cardW + 16; // 16px gap so left and right neighbor cards clearly peek in!
+    }
+
+    function positionLogCards(dragOffsetPx, animate = false) {
+      const spacing = getCardSpacingPx();
+      const cards = dom.logTrackContainer.querySelectorAll('.log-carousel-card');
+
+      cards.forEach((card) => {
+        const slot = Number(card.dataset.slot); // -1, 0, +1
+        const x = slot * spacing + dragOffsetPx;
+        const normDist = Math.min(1.5, Math.abs(x) / spacing);
+        const scale = 1 - normDist * 0.08;
+        const opacity = 1 - normDist * 0.42;
+        const rotX = slot === 0 ? logActiveCardTiltY : 0;
+
+        card.style.transition = animate
+          ? 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease'
+          : 'none';
+        card.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0) scale(${scale.toFixed(3)}) rotateX(${rotX.toFixed(2)}deg)`;
+        card.style.opacity = Math.max(0.35, opacity).toFixed(3);
+        card.style.zIndex = normDist < 0.45 ? '20' : '10';
+      });
+    }
+
+    function renderLogCards(initialOffsetPx = 0, animate = false) {
+      dom.logTotalUnlocked.textContent = discoveredSongs.size;
+      dom.logTotalSongs.textContent = TOTAL_SONGS;
+
+      const idx = appState.logPageIndex;
+      const prevIdx = (idx - 1 + RARITIES.length) % RARITIES.length;
+      const nextIdx = (idx + 1) % RARITIES.length;
+
+      dom.logTrackContainer.innerHTML = '';
+      const prevCard = buildLogCardElement(RARITIES[prevIdx], -1);
+      const currCard = buildLogCardElement(RARITIES[idx], 0);
+      const nextCard = buildLogCardElement(RARITIES[nextIdx], 1);
+
+      dom.logTrackContainer.appendChild(prevCard);
+      dom.logTrackContainer.appendChild(currCard);
+      dom.logTrackContainer.appendChild(nextCard);
+
+      positionLogCards(initialOffsetPx, animate);
+    }
+
+    // 1:1 Finger-Tracking Horizontal Swipe + Subtle Vertical Tilt on Active Log Card
+    dom.logCarouselStage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      isLogHorizDragging = true;
+      logDragStartX = e.clientX;
+      logDragStartY = e.clientY;
+      logCurrentOffsetX = 0;
+      logLastMoveX = e.clientX;
+      logLastMoveTime = performance.now();
+      logVelocityX = 0;
+    });
+
+    dom.logCarouselStage.addEventListener('pointermove', (e) => {
+      if (!isLogHorizDragging) return;
+      const dx = e.clientX - logDragStartX;
+      const dy = e.clientY - logDragStartY;
+
+      // Track velocity for flick momentum
+      const now = performance.now();
+      const dt = Math.max(1, now - logLastMoveTime);
+      logVelocityX = (e.clientX - logLastMoveX) / dt;
+      logLastMoveX = e.clientX;
+      logLastMoveTime = now;
+
+      // Apply subtle vertical-only 3D tilt when dragging vertically on card
+      const rect = dom.logCarouselStage.getBoundingClientRect();
+      const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+      logActiveCardTiltY = -ny * 10;
+
+      // Follow finger 1:1 horizontally
+      logCurrentOffsetX = dx;
+      positionLogCards(logCurrentOffsetX, false);
+    });
+
+    dom.logCarouselStage.addEventListener('pointerup', () => {
+      if (!isLogHorizDragging) return;
+      isLogHorizDragging = false;
+      logActiveCardTiltY = 0;
+
+      const spacing = getCardSpacingPx();
+      const projectedX = logCurrentOffsetX + logVelocityX * 140;
+
+      if (projectedX <= -spacing * 0.34) {
+        // Advance right toward rarer tier (infinite loop)
+        appState.logPageIndex = (appState.logPageIndex + 1) % RARITIES.length;
+        tactileAudio.playTick(620, 0.05);
+        // Re-center seamlessly from remaining offset
+        renderLogCards(logCurrentOffsetX + spacing, false);
+        requestAnimationFrame(() => positionLogCards(0, true));
+      } else if (projectedX >= spacing * 0.34) {
+        // Move left toward less rare tier (infinite loop wraps Ahh -> BALR)
+        appState.logPageIndex = (appState.logPageIndex - 1 + RARITIES.length) % RARITIES.length;
+        tactileAudio.playTick(560, 0.05);
+        renderLogCards(logCurrentOffsetX - spacing, false);
+        requestAnimationFrame(() => positionLogCards(0, true));
+      } else {
+        // Float smoothly back to current card
+        positionLogCards(0, true);
+      }
+    });
+
+    dom.logCarouselStage.addEventListener('pointercancel', () => {
+      isLogHorizDragging = false;
+      logActiveCardTiltY = 0;
+      positionLogCards(0, true);
+    });
+
+    /**
+     * =========================================================================
+     * 11. TOP CORNER CONTROLS (PASSCODE DROPDOWN, MULTIPLIER, GUARANTEES & MUTE)
+     * =========================================================================
+     */
+    const ADMIN_PASSCODE = '1031211';
+
+    function updateLuckBadgeUI() {
+      dom.luckToggleBtn.textContent = `${appState.luckMultiplier}x`;
+      if (appState.luckMultiplier !== 1) {
+        dom.luckToggleBtn.classList.add('text-amber-300', 'border-amber-400/40');
+      } else {
+        dom.luckToggleBtn.classList.remove('text-amber-300', 'border-amber-400/40');
+      }
+    }
+
+    function updateRollAllButtonUI() {
+      if (appState.rollAllNext) {
+        dom.adminRollAllBtn.textContent = 'Roll All ✓';
+        dom.adminRollAllBtn.classList.add('bg-emerald-500/25', 'border-emerald-400/60', 'text-emerald-200');
+        dom.adminRollAllBtn.classList.remove('bg-zinc-900', 'border-white/15', 'text-zinc-200');
+      } else {
+        dom.adminRollAllBtn.textContent = 'Roll All';
+        dom.adminRollAllBtn.classList.remove('bg-emerald-500/25', 'border-emerald-400/60', 'text-emerald-200');
+        dom.adminRollAllBtn.classList.add('bg-zinc-900', 'border-white/15', 'text-zinc-200');
+      }
+    }
+
+    function renderAdminLists() {
+      // 1. Scrollable Rarity List
+      dom.adminRarityList.innerHTML = '';
+      RARITIES.forEach((r) => {
+        const selected = appState.guaranteedRarityId === r.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `w-full px-2 py-1 rounded-lg text-left text-[11px] font-extrabold flex items-center justify-between transition ${
+          selected ? 'bg-white/20 ring-1 ring-white/50' : 'hover:bg-white/10'
+        }`;
+        btn.innerHTML = `
+          <span style="color: ${r.colorHex}" class="truncate">${r.name}</span>
+          ${selected ? '<span class="text-[9px] text-white font-black">✓</span>' : ''}
+        `;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          appState.guaranteedRarityId = selected ? null : r.id;
+          if (appState.guaranteedRarityId) {
+            appState.guaranteedSongId = null;
+          }
+          tactileAudio.playTick(760, 0.05);
+          renderAdminLists();
+        });
+        dom.adminRarityList.appendChild(btn);
+      });
+
+      // 2. Searchable Scrollable Song List
+      const query = (dom.adminSongSearchInput.value || '').trim().toLowerCase();
+      dom.adminSongList.innerHTML = '';
+
+      RARITIES.forEach((r) => {
+        r.songs.forEach((s) => {
+          if (query && !s.title.toLowerCase().includes(query)) return;
+          const selected = appState.guaranteedSongId === s.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `w-full px-2 py-1 rounded-lg text-left text-[11px] font-bold flex items-center justify-between gap-1.5 transition ${
+            selected ? 'bg-white/20 text-white ring-1 ring-white/50' : 'text-zinc-300 hover:bg-white/10'
+          }`;
+          btn.innerHTML = `
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color: ${r.colorHex}"></span>
+              <span class="truncate">${s.title}</span>
+            </span>
+            ${selected ? '<span class="text-[9px] text-white font-black shrink-0">✓</span>' : ''}
+          `;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            appState.guaranteedSongId = selected ? null : s.id;
+            if (appState.guaranteedSongId) {
+              appState.guaranteedRarityId = null;
+            }
+            tactileAudio.playTick(820, 0.05);
+            renderAdminLists();
+          });
+          dom.adminSongList.appendChild(btn);
+        });
+      });
+    }
+
+    function unlockAdminPanel() {
+      appState.adminUnlocked = true;
+      dom.adminPasscodeError.classList.add('hidden');
+      dom.adminPasscodeView.classList.add('hidden');
+      dom.adminControlsView.classList.remove('hidden');
+      dom.adminMultiplierInput.value = String(appState.luckMultiplier);
+      updateRollAllButtonUI();
+      renderAdminLists();
+      tactileAudio.playTick(920, 0.07);
+    }
+
+    function attemptPasscodeUnlock() {
+      const entered = (dom.adminPasscodeInput.value || '').trim();
+      if (entered === ADMIN_PASSCODE) {
+        unlockAdminPanel();
+      } else {
+        dom.adminPasscodeError.classList.remove('hidden');
+        tactileAudio.playTick(280, 0.07);
+      }
+    }
+
+    dom.luckToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dom.adminDropdownPanel.classList.remove('hidden');
+      if (appState.adminUnlocked) {
+        dom.adminPasscodeView.classList.add('hidden');
+        dom.adminControlsView.classList.remove('hidden');
+        renderAdminLists();
+      } else {
+        dom.adminPasscodeView.classList.remove('hidden');
+        dom.adminControlsView.classList.add('hidden');
+        dom.adminPasscodeError.classList.add('hidden');
+        dom.adminPasscodeInput.value = '';
+        setTimeout(() => dom.adminPasscodeInput.focus(), 30);
+      }
+      tactileAudio.playTick(680, 0.06);
+    });
+
+    dom.adminPasscodeInput.addEventListener('input', () => {
+      dom.adminPasscodeError.classList.add('hidden');
+      if (dom.adminPasscodeInput.value.trim() === ADMIN_PASSCODE) {
+        unlockAdminPanel();
+      }
+    });
+
+    dom.adminPasscodeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        attemptPasscodeUnlock();
+      }
+    });
+
+    dom.adminPasscodeSubmitBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      attemptPasscodeUnlock();
+    });
+
+    dom.adminMultiplierInput.addEventListener('input', () => {
+      const parsed = parseFloat(dom.adminMultiplierInput.value);
+      if (!isNaN(parsed) && parsed > 0) {
+        appState.luckMultiplier = parsed;
+      } else {
+        appState.luckMultiplier = 1;
+      }
+      updateLuckBadgeUI();
+    });
+
+    dom.adminSongSearchInput.addEventListener('input', () => {
+      renderAdminLists();
+    });
+
+    dom.adminRollAllBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      appState.rollAllNext = !appState.rollAllNext;
+      updateRollAllButtonUI();
+      tactileAudio.playTick(appState.rollAllNext ? 880 : 520, 0.06);
+    });
+
+    dom.adminCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dom.adminDropdownPanel.classList.add('hidden');
+      tactileAudio.playTick(500, 0.05);
+    });
+
+    dom.muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const nextMute = !ytAudio.muted;
+      ytAudio.setMuted(nextMute);
+      if (nextMute) {
+        dom.iconSoundOn.classList.add('hidden');
+        dom.iconSoundOff.classList.remove('hidden');
+      } else {
+        dom.iconSoundOn.classList.remove('hidden');
+        dom.iconSoundOff.classList.add('hidden');
+        tactileAudio.playTick(760, 0.06);
+      }
+    });
+
+    // Initialize on load
+    window.addEventListener('load', () => {
+      renderLogCards(0, false);
+      syncTopTabButtons();
+    });
+  </script>
+</body>
+</html>
